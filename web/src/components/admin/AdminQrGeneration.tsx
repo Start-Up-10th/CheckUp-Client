@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DirectionBar } from "@/components/admin/DirectionBar";
 import { QrCodeGenerationPanel } from "@/components/admin/QrCodeGenerationPanel";
 import { QrCodeGenerationSkeleton } from "@/components/admin/QrCodeGenerationSkeleton";
 import { ToastLayer } from "@/components/admin/Toast";
 import { formatCountdown } from "@/lib/admin/qr-countdown";
 import { RATE_LIMIT_MESSAGE, RateLimitedError } from "@/lib/rate-limit";
+import type { Direction } from "@/lib/admin/direction";
 import type { Purpose } from "@/lib/admin/purpose";
 import { redirectToAdminLogin } from "@/lib/admin/admin-session";
 import {
@@ -36,8 +38,13 @@ type ActiveSession = {
  *
  * serverTimeOffset으로 브라우저 시계 오차를 보정해 tokenExpiresAt 기준 카운트다운을 계산한다.
  * 페이지 이탈 시 sendBeacon으로 해당 세션만 종료한다(다른 탭·관리자 세션 영향 없음).
+ * #413: 제목 아래 `들어옴 / 나감` 전환을 바꾸면 이 페이지의 세션을 닫고 그 방향의 새 QR을 발급한다.
+ * 나감 QR은 학생을 출석시키지 않고 외출 중으로만 바꾼다.
  */
-export function AdminQrGeneration() {
+export function AdminQrGeneration({
+  initialDirection = "entry",
+}: { initialDirection?: Direction } = {}) {
+  const [direction, setDirection] = useState<Direction>(initialDirection);
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +72,7 @@ export function AdminQrGeneration() {
     async function startSession() {
       clearHeartbeat();
       try {
-        const data = await createQrSession(PURPOSE);
+        const data = await createQrSession(PURPOSE, direction);
         if (cancelRef.current) {
           closeQrSession(data.sessionId);
           return;
@@ -154,7 +161,7 @@ export function AdminQrGeneration() {
         sessionIdRef.current = null;
       }
     };
-  }, [sessionKey]);
+  }, [sessionKey, direction]);
 
   const remaining =
     session && now !== null
@@ -184,6 +191,17 @@ export function AdminQrGeneration() {
           </h1>
         </div>
       </div>
+
+      <DirectionBar
+        direction={direction}
+        onChange={(next) => {
+          if (next === direction) return;
+          // 다른 방향의 QR이 잠깐이라도 남지 않게 바로 내리고 새 세션을 기다린다.
+          setSession(null);
+          setError(null);
+          setDirection(next);
+        }}
+      />
 
       {/* 오류·만료·429 안내는 다른 화면의 상태 메시지와 같은 위쪽 가운데 토스트로 보인다. 상태가 풀릴 때까지 유지된다. */}
       <ToastLayer

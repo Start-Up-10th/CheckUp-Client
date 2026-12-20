@@ -25,6 +25,9 @@ type MyRoomCardProps = {
  */
 export function MyRoomCard({ floor, roomNumber, students }: MyRoomCardProps) {
   const present = students?.filter((student) => student.present).length ?? 0;
+  const outing =
+    students?.filter((student) => student.present && student.outing).length ??
+    0;
 
   return (
     <section
@@ -52,7 +55,7 @@ export function MyRoomCard({ floor, roomNumber, students }: MyRoomCardProps) {
         <p className="text-[13px] text-admin-textMuted md:text-sm">
           {students === null
             ? "\u00a0"
-            : `${students.length}인실 · ${present}명 출석`}
+            : `${students.length}인실 · ${present}명 출석${outing > 0 ? ` · 외출 ${outing}명` : ""}`}
         </p>
       </div>
       <RoomMap students={students ?? []} />

@@ -498,6 +498,44 @@
       "evidence": []
     },
     {
+      "id": "ACC-ATT-008",
+      "requirements": [
+        "REQ-ATT-008"
+      ],
+      "title": "외출·복귀",
+      "given": "기숙사에 출석한 학생과 출석하지 않은 학생, 들어옴·나감으로 켠 관리자 QR·얼굴 화면",
+      "when": "나감 화면에서 인식한 뒤 들어옴 화면에서 다시 인식하고, 관리자가 호실 수정에서 외출·미출석을 고른다",
+      "then": [
+        "출석 학생은 외출 중이 되고 들어옴 재인식 때 복귀하며 최초 출석 시각·출석 알림은 바뀌지 않는다",
+        "출석하지 않은 학생의 나감 인식은 출석도 외출도 만들지 않는다",
+        "늦게 도착한 이전 인증은 마지막 외출·복귀·수동 수정을 되돌리지 않고, 미출석으로 바꾸면 외출도 꺼진다",
+        "외출 상태는 08:00에 출석 행과 함께 지워지고 나감 화면은 출석을 받는 중으로 세지 않는다",
+        "전개도·호실 상세·학생 홈에 외출이 출석·미출석과 구별되어 보인다"
+      ],
+      "status": "implemented",
+      "implementation": [
+        "web/src/lib/admin/direction.ts",
+        "web/src/components/admin/DirectionTabs.tsx",
+        "web/src/components/admin/AdminQrGeneration.tsx",
+        "web/src/components/admin/AdminFaceRecognition.tsx",
+        "web/src/lib/admin/face-results.ts",
+        "web/src/lib/admin/room-api.ts",
+        "web/src/components/admin/RoomAttendanceEditDialog.tsx",
+        "web/src/components/admin/RoomCard.tsx",
+        "web/src/components/student/RoomSeatCard.tsx",
+        "web/src/lib/student/qr-attendance-result.ts"
+      ],
+      "evidence": [
+        "web/src/components/admin/AdminHomeFloorPlan.test.tsx",
+        "web/src/components/admin/AdminQrGeneration.test.tsx",
+        "web/src/components/admin/RoomCard.test.tsx",
+        "web/src/lib/admin/face-results.test.ts",
+        "web/src/lib/admin/room-api.test.ts",
+        "web/src/lib/admin/use-face-recognition.test.tsx",
+        "web/src/lib/student/qr-attendance-result.test.ts"
+      ]
+    },
+    {
       "id": "ACC-UI-001",
       "requirements": [
         "REQ-UI-001"

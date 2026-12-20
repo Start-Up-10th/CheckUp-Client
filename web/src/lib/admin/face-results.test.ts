@@ -250,3 +250,37 @@ describe("newEntries·addRecent", () => {
     expect(list.at(-1)?.label).toBe(`n${MAX_RECENT - 2}`);
   });
 });
+
+describe("applyFrame 외출·복귀 (#413)", () => {
+  it("나감 카메라의 외출·이미 외출·출석 전과 들어옴 카메라의 복귀를 각각 한 번만 알린다", () => {
+    const outcome = applyFrame(
+      INITIAL_RECOGNITION,
+      [
+        known({ trackId: "a", studentNumber: 1, attendance: "OUT" }),
+        known({ trackId: "b", studentNumber: 2, attendance: "ALREADY_OUT" }),
+        known({ trackId: "c", studentNumber: 3, attendance: "NOT_ATTENDED" }),
+        known({ trackId: "d", studentNumber: 4, attendance: "RETURNED" }),
+      ],
+      NOW,
+    );
+
+    expect(outcome.out).toEqual(["1 김도현"]);
+    expect(outcome.alreadyDone).toEqual(["2 김도현"]);
+    expect(outcome.notAttended).toEqual(["3 김도현"]);
+    expect(outcome.returned).toEqual(["4 김도현"]);
+    expect(outcome.success).toEqual([]);
+
+    const again = applyFrame(
+      outcome.state,
+      [known({ trackId: "a", studentNumber: 1, attendance: "ALREADY_OUT" })],
+      NOW,
+    );
+    expect(again.alreadyDone).toEqual([]);
+    expect(newEntries(outcome, NOW).map((entry) => entry.kind)).toEqual([
+      "returned",
+      "out",
+      "alreadyDone",
+      "notAttended",
+    ]);
+  });
+});

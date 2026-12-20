@@ -2,6 +2,8 @@ type AttendanceStatCardsProps = {
   /** 층을 바꾸는 동안에는 이전 층 숫자를 쓰지 않고 `–`를 넘긴다. */
   present: number | string;
   absent: number | string;
+  /** 출석 인원 중 지금 외출 중인 인원(#413). 0이거나 `–`가 아니면 출석 카드에 `외출 N명`을 더한다. */
+  outing?: number | string;
 };
 
 /**
@@ -18,7 +20,9 @@ type AttendanceStatCardsProps = {
 export function AttendanceStatCards({
   present,
   absent,
+  outing = 0,
 }: AttendanceStatCardsProps) {
+  const showOuting = typeof outing === "number" && outing > 0;
   return (
     <div className="flex w-full items-start gap-2 md:gap-[29px] xl:gap-[14px]">
       <div className="flex flex-1 flex-col gap-1 rounded-xl border border-admin-attendance-border bg-admin-attendance-bg p-[11px] md:flex-row md:items-baseline md:justify-between md:rounded-[14px] md:px-[15px] md:py-[13px] xl:flex-col xl:items-start xl:justify-normal xl:rounded-[clamp(14px,calc(14px+(100vw-1280px)/320),16px)] xl:px-[clamp(15px,calc(15px+(100vw-1280px)/320),17px)] xl:py-[clamp(13px,calc(13px+(100vw-1280px)/320),15px)]">
@@ -27,6 +31,12 @@ export function AttendanceStatCards({
         </p>
         <p className="text-lg font-bold leading-[22px] text-admin-attendance-text md:text-[22px] md:leading-[26px] xl:text-[clamp(22px,calc(22px+(100vw-1280px)/320),24px)] xl:leading-[29px] xl:text-admin-text">
           {present}
+          {showOuting && (
+            // 출석 숫자 옆에 작게 붙여 카드 수(출석·미출석 2개, REQ-UI-001)는 그대로 둔다.
+            <span className="ml-1.5 whitespace-nowrap text-xs font-bold text-admin-outing-text md:text-[13px] xl:text-sm">
+              외출 {outing}명
+            </span>
+          )}
         </p>
       </div>
       <div className="flex flex-1 flex-col gap-1 rounded-xl border border-transparent bg-admin-surface p-[11px] md:flex-row md:items-baseline md:justify-between md:rounded-[14px] md:px-[15px] md:py-[13px] xl:flex-col xl:items-start xl:justify-normal xl:rounded-[clamp(14px,calc(14px+(100vw-1280px)/320),16px)] xl:px-[clamp(15px,calc(15px+(100vw-1280px)/320),17px)] xl:py-[clamp(13px,calc(13px+(100vw-1280px)/320),15px)]">

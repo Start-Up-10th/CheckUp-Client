@@ -1,3 +1,4 @@
+import { DIRECTION_TO_API, type Direction } from "@/lib/admin/direction";
 import type { Floor } from "@/lib/admin/floor-types";
 import type { Purpose } from "@/lib/admin/purpose";
 import { throwIfRateLimited } from "@/lib/rate-limit";
@@ -9,9 +10,19 @@ import { AdminUnauthorizedError, PURPOSE_TO_API } from "@/lib/admin/qr-api";
  */
 export type RecognitionStatus = "KNOWN" | "UNKNOWN" | "NOT_ATTEMPTED";
 
-/** 서버가 KNOWN 얼굴에 출석을 기록한 결과. 웹은 출석을 직접 기록하지 않는다. */
+/**
+ * 서버가 KNOWN 얼굴에 출석을 기록한 결과. 웹은 출석을 직접 기록하지 않는다.
+ * 들어옴 카메라는 RECORDED·RETURNED(외출 중 학생 복귀)·DUPLICATE, 나감 카메라는 OUT·ALREADY_OUT·NOT_ATTENDED를 준다(#413).
+ */
 export type RecognitionAttendance =
-  "RECORDED" | "DUPLICATE" | "STALE" | "REJECTED";
+  | "RECORDED"
+  | "RETURNED"
+  | "DUPLICATE"
+  | "OUT"
+  | "ALREADY_OUT"
+  | "NOT_ATTENDED"
+  | "STALE"
+  | "REJECTED";
 
 export type FaceResult = {
   /** 같은 얼굴을 따라가는 익명 트랙. 학생과 무관하다. */
@@ -58,7 +69,11 @@ type FaceApiBody = {
 const STATUSES: readonly string[] = ["KNOWN", "UNKNOWN", "NOT_ATTEMPTED"];
 const ATTENDANCES: readonly string[] = [
   "RECORDED",
+  "RETURNED",
   "DUPLICATE",
+  "OUT",
+  "ALREADY_OUT",
+  "NOT_ATTENDED",
   "STALE",
   "REJECTED",
 ];
@@ -115,17 +130,22 @@ async function failFrom(res: Response): Promise<never> {
 
 /**
  * REQ-FACE-004: 카메라 페이지마다(층을 바꿀 때도) 새 세션을 만든다. 서버는 `floor` 층 학생만 비교 후보로 쓴다(DEC-100).
- * 층이 3·4·5가 아니면 서버가 400 `INVALID_FLOOR`를 준다.
+ * 층이 3·4·5가 아니면 서버가 400 `INVALID_FLOOR`를 준다. 나감 카메라는 출석을 만들지 않고 외출만 체크한다(#413).
  */
 export async function createFaceSession(
   purpose: Purpose,
   floor: Floor,
+  direction: Direction = "entry",
 ): Promise<string> {
   const res = await fetch("/api/v1/face/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ purpose: PURPOSE_TO_API[purpose], floor }),
+    body: JSON.stringify({
+      purpose: PURPOSE_TO_API[purpose],
+      floor,
+      direction: DIRECTION_TO_API[direction],
+    }),
   });
   if (!res.ok) return failFrom(res);
   return ((await res.json()) as { sessionId: string }).sessionId;

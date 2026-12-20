@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { DirectionBar } from "@/components/admin/DirectionBar";
 import { FaceFloorDialog } from "@/components/admin/FaceFloorDialog";
 import { FloorTabs } from "@/components/admin/FloorTabs";
 import { ToastLayer } from "@/components/admin/Toast";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/admin/use-face-recognition";
 import { RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
 import { useCameraStream } from "@/lib/admin/use-camera-stream";
+import type { Direction } from "@/lib/admin/direction";
 import type { Floor } from "@/lib/admin/floor-types";
 import type { Purpose } from "@/lib/admin/purpose";
 
@@ -25,6 +27,8 @@ const SERVER_FAILED_MESSAGE = "불러오지 못했어요";
 type AdminFaceRecognitionProps = {
   /** 이 층으로 바로 들어간다. 없으면 층 선택 창을 먼저 보인다(DEC-100). */
   initialFloor?: Floor;
+  /** 처음 방향. 없으면 들어옴이다(#413). */
+  initialDirection?: Direction;
 };
 
 /**
@@ -33,9 +37,11 @@ type AdminFaceRecognitionProps = {
  */
 export function AdminFaceRecognition({
   initialFloor,
+  initialDirection = "entry",
 }: AdminFaceRecognitionProps) {
   const router = useRouter();
   const [floor, setFloor] = useState<Floor | null>(initialFloor ?? null);
+  const [direction, setDirection] = useState<Direction>(initialDirection);
 
   if (floor === null) {
     return (
@@ -45,22 +51,34 @@ export function AdminFaceRecognition({
       />
     );
   }
-  return <FaceRecognitionView floor={floor} onFloorChange={setFloor} />;
+  return (
+    <FaceRecognitionView
+      floor={floor}
+      onFloorChange={setFloor}
+      direction={direction}
+      onDirectionChange={setDirection}
+    />
+  );
 }
 
 type FaceRecognitionViewProps = {
   floor: Floor;
   onFloorChange: (floor: Floor) => void;
+  direction: Direction;
+  onDirectionChange: (direction: Direction) => void;
 };
 
 /**
  * REQ-FACE-004: 진입하면 카메라가 자동으로 켜지고 인식 세션이 시작된다. 페이지를 벗어나면 정리된다.
  * 화면은 카메라 패널 하나와 오른쪽 위 층 탭이다. 층을 바꾸면 카메라는 그대로 두고 새 층으로 세션을 새로 만든다(DEC-100).
  * 용도 탭·전체화면은 없다(DEC-036). 최근 인식 목록은 DEC-108.
+ * 제목 아래 `들어옴 / 나감` 전환을 바꾸면 카메라는 그대로 두고 그 방향으로 세션을 새로 만든다(#413).
  */
 function FaceRecognitionView({
   floor,
   onFloorChange,
+  direction,
+  onDirectionChange,
 }: FaceRecognitionViewProps) {
   const { videoRef, status, mirrored } = useCameraStream();
   const recognition = useFaceRecognition({
@@ -68,6 +86,7 @@ function FaceRecognitionView({
     cameraReady: status === "granted",
     purpose: PURPOSE,
     floor,
+    direction,
   });
 
   const serverFailed = recognition.status === "error" && status !== "error";
@@ -85,6 +104,8 @@ function FaceRecognitionView({
         </div>
         <FloorTabs selected={floor} onSelect={onFloorChange} />
       </div>
+
+      <DirectionBar direction={direction} onChange={onDirectionChange} />
 
       {/*
         상태 안내는 토스트(오른쪽 위, DEC-107)로 보인다. 상태가 풀릴 때까지 유지하는 한 자리는 인식 서버 연결 실패

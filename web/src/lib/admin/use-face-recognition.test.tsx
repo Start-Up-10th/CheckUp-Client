@@ -55,6 +55,13 @@ function makeGateway(overrides: Partial<FaceGateway> = {}) {
   return gateway;
 }
 
+type HookProps = {
+  cameraReady: boolean;
+  purpose: Purpose;
+  floor: Floor;
+  direction?: "entry" | "exit";
+};
+
 function setup(
   gateway: Mocked<FaceGateway>,
   initial: { cameraReady?: boolean; purpose?: Purpose; floor?: Floor } = {},
@@ -62,9 +69,8 @@ function setup(
   const wrapper = ({ children }: { children: ReactNode }) => (
     <FaceGatewayProvider value={gateway}>{children}</FaceGatewayProvider>
   );
-  return renderHook(
-    (props: { cameraReady: boolean; purpose: Purpose; floor: Floor }) =>
-      useFaceRecognition({ videoRef: video, capture, ...props }),
+  return renderHook<ReturnType<typeof useFaceRecognition>, HookProps>(
+    (props) => useFaceRecognition({ videoRef: video, capture, ...props }),
     {
       wrapper,
       initialProps: {
@@ -105,20 +111,20 @@ describe("useFaceRecognition 세션", () => {
     rerender({ cameraReady: true, purpose: "dorm", floor: 3 });
     await tick();
 
-    expect(gateway.createSession).toHaveBeenCalledWith("dorm", 3);
+    expect(gateway.createSession).toHaveBeenCalledWith("dorm", 3, "entry");
   });
 
   it("층을 바꾸면 이전 세션을 끝내고 새 층으로 세션을 만든다", async () => {
     const gateway = makeGateway();
     const { rerender } = setup(gateway, { floor: 4 });
     await tick();
-    expect(gateway.createSession).toHaveBeenLastCalledWith("dorm", 4);
+    expect(gateway.createSession).toHaveBeenLastCalledWith("dorm", 4, "entry");
 
     rerender({ cameraReady: true, purpose: "dorm", floor: 5 });
     await tick();
 
     expect(gateway.closeSession).toHaveBeenCalledWith("session-1");
-    expect(gateway.createSession).toHaveBeenLastCalledWith("dorm", 5);
+    expect(gateway.createSession).toHaveBeenLastCalledWith("dorm", 5, "entry");
     expect(gateway.sendFrame).toHaveBeenLastCalledWith(
       "session-2",
       FRAME,
@@ -197,6 +203,30 @@ describe("useFaceRecognition 세션", () => {
     expect(gateway.sendFrame).not.toHaveBeenCalled();
   });
 
+  it("나감으로 바꾸면 이전 세션을 끝내고 나감 세션을 만들며 목록을 비운다(#413)", async () => {
+    const gateway = makeGateway({
+      sendFrame: vi.fn(async () => frameOf([known()])),
+    });
+    const { result, rerender } = setup(gateway);
+    await tick();
+    expect(labels(result)).toEqual(["2405 김도현"]);
+
+    gateway.sendFrame.mockImplementation(async () =>
+      frameOf([{ ...known(), trackId: "x", attendance: "OUT" }]),
+    );
+    rerender({
+      cameraReady: true,
+      purpose: "dorm",
+      floor: 3,
+      direction: "exit",
+    });
+    await tick();
+
+    expect(gateway.closeSession).toHaveBeenCalledWith("session-1");
+    expect(gateway.createSession).toHaveBeenLastCalledWith("dorm", 3, "exit");
+    expect(result.current.recent.map((entry) => entry.kind)).toEqual(["out"]);
+  });
+
   it("용도를 바꾸면 이전 세션만 종료하고 새 용도로 새 세션을 만든다", async () => {
     const gateway = makeGateway({
       sendFrame: vi.fn(async () => frameOf([known()])),
@@ -209,7 +239,7 @@ describe("useFaceRecognition 세션", () => {
     await tick();
 
     expect(gateway.closeSession).toHaveBeenCalledWith("session-1");
-    expect(gateway.createSession).toHaveBeenLastCalledWith("study", 3);
+    expect(gateway.createSession).toHaveBeenLastCalledWith("study", 3, "entry");
     // 목록은 세션이 바뀌면 비우고 새로 쌓는다.
     expect(labels(result)).toEqual(["2405 김도현"]);
     expect(gateway.sendFrame).toHaveBeenLastCalledWith(

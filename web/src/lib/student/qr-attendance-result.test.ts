@@ -25,3 +25,13 @@ describe("toQrAttendanceResult", () => {
     expect(toQrAttendanceResult("__proto__")).toBe("invalid");
   });
 });
+
+describe("외출·복귀 결과 (#413)", () => {
+  it.each([
+    ["RETURNED", "returned"],
+    ["OUT", "out"],
+    ["NOT_ATTENDED", "notAttended"],
+  ])("%s는 %s다", (api, result) => {
+    expect(toQrAttendanceResult(api)).toBe(result);
+  });
+});

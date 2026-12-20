@@ -6,6 +6,7 @@ import {
   fetchFloorPlan,
   fetchRoomStudents,
   saveRoomAttendance,
+  saveRoomOuting,
 } from "@/lib/admin/room-api";
 
 /**
@@ -22,12 +23,18 @@ export type RoomGateway = {
     roomNumber: string,
     changes: Array<{ studentId: string; present: boolean }>,
   ) => Promise<void>;
+  /** 출석 학생의 외출·복귀를 저장한다(#413). 출석 저장 뒤에 부른다. */
+  saveOuting: (
+    roomNumber: string,
+    changes: Array<{ studentId: string; outing: boolean }>,
+  ) => Promise<void>;
 };
 
 export const apiRoomGateway: RoomGateway = {
   floor: fetchFloorPlan,
   students: fetchRoomStudents,
   save: saveRoomAttendance,
+  saveOuting: saveRoomOuting,
 };
 
 const RoomGatewayContext = createContext<RoomGateway>(apiRoomGateway);

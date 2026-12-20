@@ -19,6 +19,7 @@ import {
   msUntilNextReset,
   type RecentEntry,
 } from "@/lib/admin/face-results";
+import type { Direction } from "@/lib/admin/direction";
 import type { Floor } from "@/lib/admin/floor-types";
 import type { Purpose } from "@/lib/admin/purpose";
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
@@ -59,6 +60,8 @@ type Options = {
   purpose: Purpose;
   /** 이 카메라가 맡은 층. 바뀌면 세션을 새로 만든다(카메라는 그대로, DEC-100). */
   floor: Floor;
+  /** 들어옴(출석·복귀) 또는 나감(외출 체크) 카메라. 바뀌면 세션을 새로 만든다(#413). 없으면 들어옴이다. */
+  direction?: Direction;
   /** 프레임을 뜨는 함수. 기본은 video를 가로 640px JPEG로 뜬다. 테스트가 바꾸며, 바뀌면 세션을 새로 만드니 안정된 함수를 넘긴다. */
   capture?: (video: HTMLVideoElement) => Promise<Blob | null>;
   intervalMs?: number;
@@ -74,6 +77,7 @@ export function useFaceRecognition({
   cameraReady,
   purpose,
   floor,
+  direction = "entry",
   capture,
   intervalMs = FRAME_INTERVAL_MS,
 }: Options) {
@@ -104,7 +108,7 @@ export function useFaceRecognition({
 
   // 층·용도를 바꾸면 다른 세션의 목록이므로 비운다. 카메라 끊김·재시도로 세션을 새로 만들 때는 남긴다(DEC-108).
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setRecent([]), [floor, purpose]);
+  useEffect(() => setRecent([]), [floor, purpose, direction]);
 
   useEffect(() => {
     if (!cameraReady) return;
@@ -149,7 +153,7 @@ export function useFaceRecognition({
 
     async function run() {
       try {
-        const id = await gateway.createSession(purpose, floor);
+        const id = await gateway.createSession(purpose, floor, direction);
         if (cancelled) {
           gateway.closeSession(id);
           return;
@@ -213,7 +217,11 @@ export function useFaceRecognition({
               }
               let recreated: string;
               try {
-                recreated = await gateway.createSession(purpose, floor);
+                recreated = await gateway.createSession(
+                  purpose,
+                  floor,
+                  direction,
+                );
               } catch (recreateError) {
                 fail(recreateError);
                 return;
@@ -277,6 +285,7 @@ export function useFaceRecognition({
     cameraReady,
     purpose,
     floor,
+    direction,
     gateway,
     attempt,
     capture,

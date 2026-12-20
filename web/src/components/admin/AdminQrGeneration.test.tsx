@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { AdminQrGeneration } from "./AdminQrGeneration";
 
@@ -82,6 +83,7 @@ describe("AdminQrGeneration 세션 만료", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
       purpose: "DORMITORY",
+      direction: "ENTRY",
     });
   });
 
@@ -269,6 +271,40 @@ describe("AdminQrGeneration 용도", () => {
     expect(screen.queryByRole("button", { name: "자습실" })).toBeNull();
     expect(screen.queryByRole("button", { name: "기숙사" })).toBeNull();
     const [, init] = fetchMock.mock.calls[0];
-    expect(JSON.parse(init.body as string)).toEqual({ purpose: "DORMITORY" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      purpose: "DORMITORY",
+      direction: "ENTRY",
+    });
+  });
+});
+
+describe("AdminQrGeneration 들어옴·나감 (#413)", () => {
+  it("처음에는 들어옴 QR이고 나감을 누르면 이 세션을 닫고 나감 QR을 새로 발급한다", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, SESSION))
+      .mockResolvedValueOnce(json(201, { ...SESSION, sessionId: "exit-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminQrGeneration />);
+    await screen.findByText("남은 유효 시간");
+    expect(screen.getByRole("button", { name: "들어옴" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+      purpose: "DORMITORY",
+      direction: "EXIT",
+    });
+    expect(navigator.sendBeacon).toHaveBeenCalledWith(
+      `/api/v1/qr/${SESSION.sessionId}/close`,
+    );
+    expect(
+      screen.getByText(/출석한 학생을 외출 중으로 바꿔요/),
+    ).toBeInTheDocument();
   });
 });

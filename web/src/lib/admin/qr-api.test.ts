@@ -52,7 +52,10 @@ describe("createQrSession", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/v1/qr");
     expect(init.credentials).toBe("include");
-    expect(JSON.parse(init.body)).toEqual({ purpose: "STUDY_ROOM" });
+    expect(JSON.parse(init.body)).toEqual({
+      purpose: "STUDY_ROOM",
+      direction: "ENTRY",
+    });
   });
 
   it("시각을 읽을 수 없으면 NaN 대신 오류를 낸다", async () => {

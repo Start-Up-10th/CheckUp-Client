@@ -1,3 +1,4 @@
+import { DIRECTION_TO_API, type Direction } from "@/lib/admin/direction";
 import type { Purpose } from "@/lib/admin/purpose";
 import { throwIfRateLimited } from "@/lib/rate-limit";
 
@@ -58,15 +59,22 @@ export class AdminUnauthorizedError extends Error {
   }
 }
 
-/** REQ-ATT-003: 페이지 진입 시 새 QR 세션 발급. 401이면 AdminUnauthorizedError */
+/**
+ * REQ-ATT-003: 페이지 진입 시 새 QR 세션 발급. 401이면 AdminUnauthorizedError.
+ * `direction`이 나감이면 학생을 출석시키지 않고 외출 중으로만 바꾸는 QR이다(#413).
+ */
 export async function createQrSession(
   purpose: Purpose,
+  direction: Direction = "entry",
 ): Promise<QrCreateResponse> {
   const res = await fetch("/api/v1/qr", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ purpose: PURPOSE_TO_API[purpose] }),
+    body: JSON.stringify({
+      purpose: PURPOSE_TO_API[purpose],
+      direction: DIRECTION_TO_API[direction],
+    }),
   });
   if (res.status === 401) throw new AdminUnauthorizedError();
   throwIfRateLimited(res);

@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { AttendanceSegmentedToggle } from "@/components/admin/AttendanceSegmentedToggle";
 import {
+  AttendanceSegmentedToggle,
+  type AttendanceChoice,
+} from "@/components/admin/AttendanceSegmentedToggle";
+import {
+  countOuting,
+  isOuting,
   sortedRoomStudents,
   studentsAttendance,
   type RoomDetail,
@@ -16,8 +21,14 @@ type RoomAttendanceEditDialogProps = {
   onSave: (roomNumber: string, students: Student[]) => void;
 };
 
+function choiceOf(student: Student): AttendanceChoice {
+  if (!student.present) return "absent";
+  return isOuting(student) ? "outing" : "present";
+}
+
 /**
  * REQ-ATT-006: 출석/미출석을 선택하고 저장해야만 반영된다. 저장 전 닫기는 변경하지 않는다.
+ * #413: 출석한 학생을 `외출`로 바꾸거나 외출 중인 학생을 `출석`(복귀)으로 되돌릴 수 있다. 최초 출석 시각은 바뀌지 않는다.
  * Figma node 572:150 "호실 출석 변경 다이얼로그".
  * 호실 상세에서 `수정`을 눌러야만 열리므로 딤·패널 등장 애니메이션을 두지 않는다(두면 상세가 사라졌다 다시 나타나 깜빡인다, #332).
  */
@@ -30,12 +41,17 @@ export function RoomAttendanceEditDialog({
     room.students,
   );
   const { assigned, present } = studentsAttendance(pendingStudents);
+  const outing = countOuting(pendingStudents);
 
-  function setStudentPresent(studentId: string, nextPresent: boolean) {
+  function setStudentChoice(studentId: string, choice: AttendanceChoice) {
     setPendingStudents((students) =>
       students.map((student) =>
         student.studentId === studentId
-          ? { ...student, present: nextPresent }
+          ? {
+              ...student,
+              present: choice !== "absent",
+              outing: choice === "outing",
+            }
           : student,
       ),
     );
@@ -66,6 +82,7 @@ export function RoomAttendanceEditDialog({
         </h2>
         <p className="text-[13px] leading-4 text-admin-textMuted xl:text-sm xl:leading-[17px]">
           배정 {assigned}명 · 출석 {present}명
+          {outing > 0 && ` · 외출 ${outing}명`}
         </p>
 
         <div className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto pt-3">
@@ -83,9 +100,9 @@ export function RoomAttendanceEditDialog({
                 </span>
               </div>
               <AttendanceSegmentedToggle
-                present={student.present}
-                onChange={(nextPresent) =>
-                  setStudentPresent(student.studentId, nextPresent)
+                value={choiceOf(student)}
+                onChange={(choice) =>
+                  setStudentChoice(student.studentId, choice)
                 }
               />
             </div>
