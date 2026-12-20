@@ -16,7 +16,10 @@ import {
   submitQrAttendance,
 } from "@/lib/student/qr-attendance-api";
 import { parseQrToken } from "@/lib/student/parse-qr-token";
-import type { QrAttendanceResult } from "@/lib/student/qr-attendance-result";
+import {
+  QR_DONE_RESULTS,
+  type QrAttendanceResult,
+} from "@/lib/student/qr-attendance-result";
 import { RateLimitedError } from "@/lib/rate-limit";
 import { saveQrReturnUrl } from "@/lib/student/qr-return-url";
 import { useQrScanner } from "@/lib/student/use-qr-scanner";
@@ -39,6 +42,13 @@ type QrOutcome =
 /** 결과별 문구·색. 문구는 REQ-ATT-004/005와 Figma state messages(4:71, 345:43)를 따른다. */
 const RESULT_MESSAGES: Record<QrOutcome, ToastMessage> = {
   approved: { variant: "success", message: "승인되었습니다" },
+  // #413 외출·복귀. Figma에 없는 상태라 승인과 같은 성공 토스트로 안내한다(DEC-118).
+  returned: { variant: "success", message: "복귀 처리되었습니다." },
+  out: { variant: "success", message: "외출 처리되었습니다." },
+  notAttended: {
+    variant: "neutral",
+    message: "출석한 뒤에 외출을 체크할 수 있어요.",
+  },
   expired: {
     variant: "error",
     message: "만료된 QR입니다. 다시 스캔해 주세요.",
@@ -183,7 +193,8 @@ export function StudentQrCamera() {
   useEffect(() => {
     if (!result) return;
     const timer =
-      result === "approved"
+      typeof result === "string" &&
+      QR_DONE_RESULTS.includes(result as QrAttendanceResult)
         ? setTimeout(() => router.push("/main"), APPROVED_REDIRECT_MS)
         : setTimeout(() => {
             setResult(null);

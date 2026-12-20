@@ -1,4 +1,5 @@
 import {
+  isOuting,
   roomAttendance,
   sortedRoomStudents,
   type Room,
@@ -13,7 +14,7 @@ type RoomCardProps = {
  * REQ-UI-001: 전원 출석은 라임 계열, 일부 미출석과 등록한 학생이 없는 호실(0/0)은 회색 계열로 구분한다.
  * 모든 기기에서 왼쪽 위부터 채운다. 폰은 호실 번호만, 패드·컴퓨터는 호실 번호와 출석 인원을 한 줄에 보여준다.
  * 그 아래에 학생 이름을 이름순으로 보인다. 출석은 채운 연두 점과 차분한 중립 글자, 미출석은 빈 회색 고리와 흐린 글자라
- * 색을 구별하기 어려워도 점 모양으로 알 수 있다. 이름 열은 이름 길이에 맞추고 열 사이 간격을 고정한다(DEC-115).
+ * 색을 구별하기 어려워도 점 모양으로 알 수 있다. 외출 중인 학생(#413)은 주황 글자와 마름모 점이다. 이름 열은 이름 길이에 맞추고 열 사이 간격을 고정한다(DEC-115).
  */
 export function RoomCard({ room, onClick }: RoomCardProps) {
   const { assigned, present } = roomAttendance(room);
@@ -49,25 +50,28 @@ export function RoomCard({ room, onClick }: RoomCardProps) {
       {students.length > 0 && (
         // 모든 기기에서 2열이라 4인실은 2줄이다. 긴 이름은 줄인다. 높이 620px 이하 화면(휴대폰 가로 등)은 칸이 작아 기기와 상관없이 이름을 숨긴다.
         <span className="grid grid-cols-[repeat(2,minmax(0,max-content))] gap-x-2 gap-y-0.5 text-left [@media(max-height:620px)]:hidden xl:gap-x-5 xl:gap-y-1 xl:[@media(min-height:900px)_and_(max-height:999.98px)]:gap-y-2 xl:[@media(min-height:1000px)]:gap-y-3">
-          {students.map((student) => (
-            <span
-              key={student.studentId}
-              className="flex min-w-0 items-center gap-1 xl:[@media(min-height:900px)]:gap-2"
-            >
+          {students.map((student) => {
+            const outing = isOuting(student);
+            return (
               <span
-                aria-hidden
-                className={`size-[5px] shrink-0 rounded-full xl:size-1.5 xl:[@media(min-height:900px)_and_(max-height:999.98px)]:size-[7px] xl:[@media(min-height:1000px)]:size-2 ${student.present ? "bg-admin-attendance-textMuted" : "border border-admin-absence-text"}`}
-              />
-              <span
-                className={`truncate text-[10px] leading-3 xl:text-xs xl:leading-4 xl:[@media(min-height:900px)_and_(max-height:999.98px)]:text-sm xl:[@media(min-height:900px)_and_(max-height:999.98px)]:leading-5 xl:[@media(min-height:1000px)]:text-[15px] xl:[@media(min-height:1000px)]:leading-[22px] ${student.present ? "text-admin-text/75" : "text-admin-textFaint"}`}
+                key={student.studentId}
+                className="flex min-w-0 items-center gap-1 xl:[@media(min-height:900px)]:gap-2"
               >
-                {student.name}
-                <span className="sr-only">
-                  {student.present ? " 출석" : " 미출석"}
+                <span
+                  aria-hidden
+                  className={`size-[5px] shrink-0 xl:size-1.5 xl:[@media(min-height:900px)_and_(max-height:999.98px)]:size-[7px] xl:[@media(min-height:1000px)]:size-2 ${outing ? "rotate-45 rounded-[1px] bg-admin-outing-text" : student.present ? "rounded-full bg-admin-attendance-textMuted" : "rounded-full border border-admin-absence-text"}`}
+                />
+                <span
+                  className={`truncate text-[10px] leading-3 xl:text-xs xl:leading-4 xl:[@media(min-height:900px)_and_(max-height:999.98px)]:text-sm xl:[@media(min-height:900px)_and_(max-height:999.98px)]:leading-5 xl:[@media(min-height:1000px)]:text-[15px] xl:[@media(min-height:1000px)]:leading-[22px] ${outing ? "font-medium text-admin-outing-text" : student.present ? "text-admin-text/75" : "text-admin-textFaint"}`}
+                >
+                  {student.name}
+                  <span className="sr-only">
+                    {outing ? " 외출" : student.present ? " 출석" : " 미출석"}
+                  </span>
                 </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
         </span>
       )}
     </button>

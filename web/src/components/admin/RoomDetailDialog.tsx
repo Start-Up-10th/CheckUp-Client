@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  countOuting,
+  isOuting,
   sortedRoomStudents,
   studentsAttendance,
   type RoomDetail,
@@ -15,7 +17,7 @@ type RoomDetailDialogProps = {
 };
 
 /**
- * REQ-UI-002: 호실 상세는 읽기 전용이다. "수정"을 눌러야 편집 다이얼로그(RoomAttendanceEditDialog)로 넘어간다.
+ * REQ-UI-002: 호실 상세는 읽기 전용이다. 외출 중인 학생은 주황 `외출`로 보인다(#413). "수정"을 눌러야 편집 다이얼로그(RoomAttendanceEditDialog)로 넘어간다.
  * Figma node 540:1003. 스타일 가이드(523:5) 기준: 딤 45%, 라운드 16, 컴퓨터 폭 460px.
  */
 export function RoomDetailDialog({
@@ -24,6 +26,7 @@ export function RoomDetailDialog({
   onEdit,
 }: RoomDetailDialogProps) {
   const { assigned, present } = studentsAttendance(room.students);
+  const outing = countOuting(room.students);
 
   const panelRef = useModalDialog<HTMLDivElement>(onClose);
 
@@ -50,6 +53,7 @@ export function RoomDetailDialog({
         </h2>
         <p className="text-[13px] leading-4 text-admin-textMuted xl:text-sm xl:leading-[17px]">
           배정 {assigned}명 · 출석 {present}명
+          {outing > 0 && ` · 외출 ${outing}명`}
         </p>
 
         <div className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto pt-3">
@@ -68,12 +72,18 @@ export function RoomDetailDialog({
               </div>
               <span
                 className={`flex h-6 w-[52px] items-center justify-center rounded-full text-[11px] font-bold md:h-[26px] md:w-[58px] md:text-xs xl:h-7 xl:w-16 ${
-                  student.present
-                    ? "bg-admin-attendance-bg text-admin-attendance-text"
-                    : "bg-admin-absence-bg text-admin-textMuted"
+                  isOuting(student)
+                    ? "bg-admin-outing-bg text-admin-outing-text"
+                    : student.present
+                      ? "bg-admin-attendance-bg text-admin-attendance-text"
+                      : "bg-admin-absence-bg text-admin-textMuted"
                 }`}
               >
-                {student.present ? "출석" : "미출석"}
+                {isOuting(student)
+                  ? "외출"
+                  : student.present
+                    ? "출석"
+                    : "미출석"}
               </span>
             </div>
           ))}

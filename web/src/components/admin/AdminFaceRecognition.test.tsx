@@ -185,7 +185,7 @@ describe("AdminFaceRecognition", () => {
     await tick();
 
     expect(createSession).toHaveBeenCalledTimes(1);
-    expect(createSession).toHaveBeenLastCalledWith("dorm", 3);
+    expect(createSession).toHaveBeenLastCalledWith("dorm", 3, "entry");
   });
 
   it("세션을 만들지 못하면 오류 토스트와 다시 시도를 보여 준다", async () => {
@@ -256,8 +256,8 @@ describe("AdminFaceRecognition", () => {
         "false",
       );
       expect(createSession).toHaveBeenCalledTimes(2);
-      expect(createSession).toHaveBeenNthCalledWith(1, "dorm", 4);
-      expect(createSession).toHaveBeenNthCalledWith(2, "dorm", 3);
+      expect(createSession).toHaveBeenNthCalledWith(1, "dorm", 4, "entry");
+      expect(createSession).toHaveBeenNthCalledWith(2, "dorm", 3, "entry");
       expect(closeSession).toHaveBeenCalledWith("mock-session-1");
     });
 

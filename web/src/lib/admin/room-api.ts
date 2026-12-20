@@ -1,7 +1,12 @@
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { throwIfRateLimited } from "@/lib/rate-limit";
 import { withAllRooms } from "@/lib/admin/floor-rooms";
-import type { Floor, Room, Student } from "@/lib/admin/floor-types";
+import {
+  countOuting,
+  type Floor,
+  type Room,
+  type Student,
+} from "@/lib/admin/floor-types";
 
 /** 서버가 준 오류. `code`는 서버 ErrorCode 이름(예: `STUDENT_NOT_IN_ROOM`)이고 본문이 없으면 null이다. */
 export class RoomApiError extends Error {
@@ -21,6 +26,7 @@ type FloorApiBody = {
     dormitoryRoom?: unknown;
     attended?: unknown;
     assigned?: unknown;
+    outing?: unknown;
   }>;
 };
 
@@ -28,6 +34,7 @@ type RoomStudentApiBody = {
   student_id?: unknown;
   student_name?: unknown;
   attended?: unknown;
+  outing?: unknown;
 };
 
 type FloorStudentsApiBody = {
@@ -46,6 +53,8 @@ function parseStudent(student: RoomStudentApiBody): Student {
     studentId: String(student.student_id),
     name: student.student_name,
     present: student.attended,
+    // 외출 중일 때만 붙인다. 필드가 없는 서버(배포 전)는 외출 중이 아닌 것으로 본다(#413).
+    ...(student.attended && student.outing === true && { outing: true }),
   };
 }
 
@@ -93,10 +102,14 @@ export async function fetchFloorRooms(
     ) {
       throw new Error("room floor: unexpected room");
     }
+    const present = Math.min(room.attended, room.assigned);
+    const outing = isCount(room.outing) ? Math.min(room.outing, present) : 0;
     return {
       number: String(room.dormitoryRoom),
       assigned: room.assigned,
-      present: Math.min(room.attended, room.assigned),
+      present,
+      // 외출 인원이 있을 때만 붙인다(#413).
+      ...(outing > 0 && { outing }),
     };
   });
   return withAllRooms(floor, rooms);
@@ -160,9 +173,36 @@ export async function fetchFloorPlan(
       number: room.number,
       assigned: list.length,
       present: list.filter((student) => student.present).length,
+      ...(countOuting(list) > 0 && { outing: countOuting(list) }),
       students: list,
     };
   });
+}
+
+/**
+ * `PUT /api/v1/room/{호실}/outing`(#413): 출석 학생의 외출·복귀를 저장한다(성공 204). 출석 상태가 아닌 학생은 서버가 바꾸지
+ * 않는다. 호실 학생이 아니면 400 STUDENT_NOT_IN_ROOM으로 아무것도 저장하지 않는다. 50명을 넘으면 나눠 보낸다.
+ */
+export async function saveRoomOuting(
+  roomNumber: string,
+  changes: Array<{ studentId: string; outing: boolean }>,
+): Promise<void> {
+  for (let start = 0; start < changes.length; start += MAX_STUDENTS_PER_SAVE) {
+    const chunk = changes.slice(start, start + MAX_STUDENTS_PER_SAVE);
+    await request(
+      `/${encodeURIComponent(roomNumber)}/outing?purpose=DORMITORY`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          students: chunk.map((change) => ({
+            studentId: Number(change.studentId),
+            outing: change.outing,
+          })),
+        }),
+      },
+    );
+  }
 }
 
 /**

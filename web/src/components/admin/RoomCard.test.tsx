@@ -77,3 +77,27 @@ describe("RoomCard 이름 순서", () => {
     expect(card().textContent).toMatch(/강태민.*최유진/);
   });
 });
+
+describe("RoomCard 외출 (#413)", () => {
+  it("외출 중인 학생은 주황 글자와 외출 읽기 문구로 보인다", () => {
+    render(
+      <RoomCard
+        room={{
+          number: "301",
+          assigned: 2,
+          present: 2,
+          outing: 1,
+          students: [
+            { studentId: "1", name: "가나", present: true, outing: true },
+            { studentId: "2", name: "다라", present: true },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("가나")).toHaveClass("text-admin-outing-text");
+    expect(screen.getByText("가나")).toHaveTextContent("외출");
+    expect(screen.getByText("다라")).toHaveTextContent("출석");
+    expect(card()).toHaveClass("border-admin-attendance-border");
+  });
+});

@@ -8,6 +8,7 @@ import {
   fetchRoomStudents,
   RoomApiError,
   saveRoomAttendance,
+  saveRoomOuting,
 } from "./room-api";
 
 function respond(status: number, body?: unknown) {
@@ -293,5 +294,47 @@ describe("429 응답", () => {
 
     expect(error).toBeInstanceOf(RateLimitedError);
     expect((error as RateLimitedError).retryAfterMs).toBe(2000);
+  });
+});
+
+describe("외출 (#413)", () => {
+  it("층 현황의 외출 인원과 명단의 외출 여부를 읽고, 출석이 아닌 학생은 외출로 보지 않는다", async () => {
+    respond(200, [
+      { student_id: 1, student_name: "가", attended: true, outing: true },
+      { student_id: 2, student_name: "나", attended: false, outing: true },
+      { student_id: 3, student_name: "다", attended: true },
+    ]);
+
+    expect(await fetchRoomStudents("401")).toEqual([
+      { studentId: "1", name: "가", present: true, outing: true },
+      { studentId: "2", name: "나", present: false },
+      { studentId: "3", name: "다", present: true },
+    ]);
+
+    respond(200, {
+      rooms: [{ dormitoryRoom: 401, attended: 2, assigned: 4, outing: 5 }],
+    });
+    const rooms = await fetchFloorRooms(4);
+    // 외출 인원은 출석 인원을 넘지 않는다.
+    expect(rooms.find((room) => room.number === "401")?.outing).toBe(2);
+  });
+
+  it("외출·복귀를 숫자 ID로 PUT한다", async () => {
+    const fetchMock = respond(204);
+
+    await saveRoomOuting("401", [
+      { studentId: "11", outing: true },
+      { studentId: "12", outing: false },
+    ]);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/room/401/outing?purpose=DORMITORY");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({
+      students: [
+        { studentId: 11, outing: true },
+        { studentId: 12, outing: false },
+      ],
+    });
   });
 });

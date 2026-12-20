@@ -16,6 +16,8 @@ import { RoomAttendanceEditDialog } from "@/components/admin/RoomAttendanceEditD
 import { operatingDayKey } from "@/lib/admin/operating-day";
 import { redirectToAdminLogin } from "@/lib/admin/admin-session";
 import {
+  countOuting,
+  isOuting,
   summarizeAttendance,
   type Floor,
   type Room,
@@ -189,7 +191,7 @@ export function AdminHomeFloorPlan() {
   const showError = loadFailed && !selectedRooms;
   const gridLoading =
     !selectedRooms && !loadFailed && slowKey === cacheKey(date, selectedFloor);
-  const { present, absent } = useMemo(
+  const { present, absent, outing } = useMemo(
     () => summarizeAttendance(rooms),
     [rooms],
   );
@@ -254,6 +256,23 @@ export function AdminHomeFloorPlan() {
   async function handleSaveRoom(roomNumber: string, students: Student[]) {
     if (!dialogRoom || saving.current) return;
     // 서버에는 출석 상태가 바뀐 학생만 보낸다.
+    const before = (studentId: string) =>
+      dialogRoom.students.find((item) => item.studentId === studentId);
+    // 외출 상태가 바뀐 출석 학생(#413). 출석 저장 뒤에 보내, 미출석→외출도 출석이 먼저 기록되게 한다.
+    // 미출석으로 바꾼 학생은 서버가 외출 표시도 끄므로 보내지 않는다.
+    const outingChanges = students
+      .filter((student) => {
+        const prev = before(student.studentId);
+        return (
+          prev !== undefined &&
+          student.present &&
+          isOuting(prev) !== isOuting(student)
+        );
+      })
+      .map((student) => ({
+        studentId: student.studentId,
+        outing: isOuting(student),
+      }));
     const changes = students
       .filter((student) => {
         const before = dialogRoom.students.find(
@@ -265,7 +284,7 @@ export function AdminHomeFloorPlan() {
         studentId: student.studentId,
         present: student.present,
       }));
-    if (changes.length === 0) {
+    if (changes.length === 0 && outingChanges.length === 0) {
       closeDialog();
       showToast({ variant: "neutral", message: "변경된 내용이 없습니다." });
       return;
@@ -274,7 +293,9 @@ export function AdminHomeFloorPlan() {
     const savedKey = displayFloor && cacheKey(displayDate, displayFloor);
     saving.current = true;
     try {
-      await gateway.save(roomNumber, changes);
+      if (changes.length > 0) await gateway.save(roomNumber, changes);
+      if (outingChanges.length > 0)
+        await gateway.saveOuting(roomNumber, outingChanges);
     } catch (error) {
       if (error instanceof AdminUnauthorizedError) {
         redirectToAdminLogin();
@@ -294,6 +315,8 @@ export function AdminHomeFloorPlan() {
       saving.current = false;
     }
     const presentCount = students.filter((student) => student.present).length;
+    const saved = (studentId: string) =>
+      students.find((item) => item.studentId === studentId);
     setByFloor((prev) => {
       if (!savedKey) return prev;
       const floorRooms = prev[savedKey];
@@ -305,14 +328,18 @@ export function AdminHomeFloorPlan() {
             ? {
                 ...room,
                 present: presentCount,
-                // 카드 이름의 출석 표시도 저장한 상태로 바꾼다.
-                students: room.students?.map((student) => ({
-                  ...student,
-                  present:
-                    students.find(
-                      (item) => item.studentId === student.studentId,
-                    )?.present ?? student.present,
-                })),
+                outing: countOuting(students),
+                // 카드 이름의 출석·외출 표시도 저장한 상태로 바꾼다.
+                students: room.students?.map((student) => {
+                  const next = saved(student.studentId);
+                  return next
+                    ? {
+                        ...student,
+                        present: next.present,
+                        outing: isOuting(next),
+                      }
+                    : student;
+                }),
               }
             : room,
         ),
@@ -348,6 +375,7 @@ export function AdminHomeFloorPlan() {
       <AttendanceStatCards
         present={gridLoading ? "–" : present}
         absent={gridLoading ? "–" : absent}
+        outing={gridLoading ? "–" : outing}
       />
 
       {gridLoading ? (

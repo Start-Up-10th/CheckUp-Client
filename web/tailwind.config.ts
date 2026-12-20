@@ -76,6 +76,11 @@ const config: Config = {
             border: v("absence-border"),
             text: v("absence-text"),
           },
+          outing: {
+            bg: v("outing-bg"),
+            border: v("outing-border"),
+            text: v("outing-text"),
+          },
           danger: {
             bg: v("danger-bg"),
             border: v("danger-border"),

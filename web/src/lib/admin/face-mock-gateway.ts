@@ -43,13 +43,27 @@ export function createMockFaceGateway(
 ): FaceGateway {
   let sessions = 0;
   let sent = 0;
+  // 나감 세션은 서버처럼 출석 대신 외출로 답한다(#413).
+  const exitSessions = new Set<string>();
   return {
-    createSession: async () => `mock-session-${(sessions += 1)}`,
+    createSession: async (_purpose, _floor, direction) => {
+      const id = `mock-session-${(sessions += 1)}`;
+      if (direction === "exit") exitSessions.add(id);
+      return id;
+    },
     closeSession: () => {},
-    sendFrame: async (_sessionId, _frame, frameId) => {
+    sendFrame: async (sessionId, _frame, frameId) => {
       const faces = frames[sent % frames.length];
       sent += 1;
-      return { frameId, faces };
+      if (!exitSessions.has(sessionId)) return { frameId, faces };
+      return {
+        frameId,
+        faces: faces.map((face) =>
+          face.attendance === "RECORDED"
+            ? { ...face, attendance: "OUT" }
+            : face,
+        ),
+      };
     },
   };
 }

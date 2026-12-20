@@ -101,6 +101,10 @@
   --admin-absence-bg: 242 242 243; /* #f2f2f3 */
   --admin-absence-border: 227 227 229; /* #e3e3e5 */
   --admin-absence-text: 142 142 147; /* #8e8e93 */
+  /* #413 외출 중. Figma에 없는 색이라 출석(연두)·미출석(회색)과 구별되는 주황 계열로 정했다(DEC-118). */
+  --admin-outing-bg: 255 244 224; /* #fff4e0 */
+  --admin-outing-border: 245 217 163; /* #f5d9a3 */
+  --admin-outing-text: 154 91 0; /* #9a5b00 */
   --admin-danger-bg: 253 236 235; /* #fdeceb */
   --admin-danger-border: 243 207 203; /* #f3cfcb */
   --admin-danger-text: 192 57 43; /* #c0392b */
@@ -131,6 +135,9 @@
   --admin-absence-bg: 36 36 38; /* #242426 */
   --admin-absence-border: 58 58 60; /* #3a3a3c */
   --admin-absence-text: 152 152 157; /* #98989d */
+  --admin-outing-bg: 46 34 16; /* #2e2210 */
+  --admin-outing-border: 90 66 24; /* #5a4218 */
+  --admin-outing-text: 255 196 107; /* #ffc46b */
   --admin-danger-bg: 58 26 23; /* #3a1a17 */
   --admin-danger-border: 92 42 37; /* #5c2a25 */
   --admin-danger-text: 255 138 122; /* #ff8a7a */

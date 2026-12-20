@@ -51,7 +51,11 @@ describe("createFaceSession", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ purpose: "DORMITORY", floor: 4 }),
+      body: JSON.stringify({
+        purpose: "DORMITORY",
+        floor: 4,
+        direction: "ENTRY",
+      }),
     });
   });
 
@@ -63,6 +67,7 @@ describe("createFaceSession", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       purpose: "STUDY_ROOM",
       floor: 5,
+      direction: "ENTRY",
     });
   });
 

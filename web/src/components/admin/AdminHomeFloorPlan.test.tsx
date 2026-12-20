@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Room } from "@/lib/admin/floor-types";
@@ -658,5 +659,70 @@ describe("AdminHomeFloorPlan 날짜 선택", () => {
       expect(screen.queryByRole("button", { name: /^302/ })).toBeNull(),
     );
     expect(screen.getByRole("button", { name: /^301/ })).toBeInTheDocument();
+  });
+});
+
+describe("AdminHomeFloorPlan 외출 (#413)", () => {
+  it("층 합계에 외출 인원을 더하고 외출 중인 학생 이름을 외출로 보인다", async () => {
+    await renderOnFloorFour();
+
+    // 목업 4층은 403·409·415·421호에 외출 중인 학생이 한 명씩 있다.
+    expect(await screen.findByText("외출 4명")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^403/ })).toHaveTextContent(
+      "외출",
+    );
+  });
+
+  it("수정에서 출석 학생을 외출로 바꾸면 출석 저장 없이 외출만 저장하고 카드에 반영한다", async () => {
+    const gateway = createMockRoomGateway();
+    const save = vi.spyOn(gateway, "save");
+    const saveOuting = vi.spyOn(gateway, "saveOuting");
+    await renderOnFloorFour(gateway);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^402/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "외출" })[0]);
+    expect(screen.getByText(/외출 1명/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(
+      await screen.findByText("출석 상태를 저장했습니다."),
+    ).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    expect(saveOuting).toHaveBeenCalledTimes(1);
+    expect(saveOuting.mock.calls[0][0]).toBe("402");
+    expect(saveOuting.mock.calls[0][1]).toEqual([
+      { studentId: expect.any(String), outing: true },
+    ]);
+    expect(screen.getByRole("button", { name: /^402/ })).toHaveTextContent(
+      "4/4명",
+    );
+    expect(screen.getByRole("button", { name: /^402/ })).toHaveTextContent(
+      "외출",
+    );
+  });
+
+  it("외출 중인 학생을 미출석으로 바꾸면 출석만 저장한다(서버가 외출도 끈다)", async () => {
+    const gateway = createMockRoomGateway();
+    const save = vi.spyOn(gateway, "save");
+    const saveOuting = vi.spyOn(gateway, "saveOuting");
+    await renderOnFloorFour(gateway);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^403/ }));
+    expect(await screen.findByText(/외출 1명/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    const outingButton = screen
+      .getAllByRole("button", { name: "외출" })
+      .find((button) => button.getAttribute("aria-pressed") === "true");
+    const row = outingButton!.closest("div.flex.w-full") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "미출석" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(
+      await screen.findByText("출석 상태를 저장했습니다."),
+    ).toBeInTheDocument();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][1][0].present).toBe(false);
+    expect(saveOuting).not.toHaveBeenCalled();
   });
 });

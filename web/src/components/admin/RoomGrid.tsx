@@ -37,6 +37,13 @@ export function RoomGrid({ rooms, onRoomClick, action, busy }: RoomGridProps) {
               미출석
             </span>
           </div>
+          {/* #413 외출 중인 학생은 카드 안 이름을 주황 마름모로 표시한다. */}
+          <div className="flex items-center gap-[5px] md:gap-[7px]">
+            <span className="size-[7px] rotate-45 rounded-[1px] bg-admin-outing-text md:size-2" />
+            <span className="text-[10px] leading-[12px] text-admin-textMuted md:text-xs">
+              외출
+            </span>
+          </div>
         </div>
         {action}
       </div>

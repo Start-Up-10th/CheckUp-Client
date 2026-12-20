@@ -16,10 +16,8 @@ export function sortRoomMates(mates: RoomMate[]): RoomMate[] {
 }
 
 function toRoomMate(item: unknown): RoomMate {
-  const { student_name, student_number, attended } = (item ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { student_name, student_number, attended, outing } = (item ??
+    {}) as Record<string, unknown>;
   if (typeof student_name !== "string" || !Number.isInteger(student_number)) {
     throw new Error("roomRoster: unexpected response");
   }
@@ -27,6 +25,8 @@ function toRoomMate(item: unknown): RoomMate {
     id: String(student_number),
     name: student_name,
     present: attended === true,
+    // #413: 출석한 뒤 외출 중일 때만 붙인다. 필드가 없는 서버(배포 전)는 외출 중이 아닌 것으로 본다.
+    ...(attended === true && outing === true && { outing: true }),
   };
 }
 

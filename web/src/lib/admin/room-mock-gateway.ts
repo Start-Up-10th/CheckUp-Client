@@ -78,10 +78,13 @@ function buildMockRooms(): Map<string, Student[]> {
         (_, seat) => {
           const name = NAME_POOL[seq % NAME_POOL.length];
           seq += 1;
+          const present = seat !== absentSeat;
           const student: Student = {
             studentId: String(studentId),
             name,
-            present: seat !== absentSeat,
+            present,
+            // 몇 호실은 한 명이 외출 중이다(#413).
+            outing: present && i % 6 === 2 && seat === 1,
           };
           studentId += 1;
           return student;
@@ -102,9 +105,11 @@ export function createMockRoomGateway(): RoomGateway {
     const students = rooms.get(roomNumber) ?? [];
     if (!date) return students;
     const seed = Number(date.replaceAll("-", ""));
+    // 지난 날짜는 외출 기록을 남기지 않는다(당일 08:00 폐기, #413).
     return students.map((student) => ({
       ...student,
       present: (Number(student.studentId) + seed) % 4 !== 0,
+      outing: false,
     }));
   }
 
@@ -118,6 +123,9 @@ export function createMockRoomGateway(): RoomGateway {
           number,
           assigned: students.length,
           present: students.filter((student) => student.present).length,
+          outing: students.filter(
+            (student) => student.present && student.outing,
+          ).length,
           students: students.map((student) => ({ ...student })),
         };
       });
@@ -140,7 +148,37 @@ export function createMockRoomGateway(): RoomGateway {
           const change = changes.find(
             (item) => item.studentId === student.studentId,
           );
-          return change ? { ...student, present: change.present } : student;
+          // 미출석으로 바꾸면 외출 표시도 끈다(서버와 같은 규칙).
+          return change
+            ? {
+                ...student,
+                present: change.present,
+                outing: change.present && student.outing,
+              }
+            : student;
+        }),
+      );
+    },
+    saveOuting: async (roomNumber, changes) => {
+      const students = studentsOf(roomNumber);
+      if (
+        changes.some(
+          (change) =>
+            !students.some((student) => student.studentId === change.studentId),
+        )
+      ) {
+        throw new RoomApiError(400, "STUDENT_NOT_IN_ROOM");
+      }
+      rooms.set(
+        roomNumber,
+        students.map((student) => {
+          const change = changes.find(
+            (item) => item.studentId === student.studentId,
+          );
+          // 출석 학생만 바뀐다(서버와 같은 규칙).
+          return change && student.present
+            ? { ...student, outing: change.outing }
+            : student;
         }),
       );
     },

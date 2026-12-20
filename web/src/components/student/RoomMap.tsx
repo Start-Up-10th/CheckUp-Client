@@ -1,6 +1,12 @@
 import { RoomSeatCard } from "./RoomSeatCard";
 
-export type RoomMate = { id: string; name: string; present: boolean };
+export type RoomMate = {
+  id: string;
+  name: string;
+  present: boolean;
+  /** 출석한 뒤 지금 외출 중인지(#413). 없으면 외출 중이 아니다. */
+  outing?: boolean;
+};
 
 /**
  * 학생 홈 호실 배치 그림(Figma 핸드폰 5:34, 노트북 224:63; REQ-UI-003, 사용자 결정 2026-09-25).
@@ -26,6 +32,7 @@ export function RoomMap({ students }: { students: RoomMate[] }) {
                 name={student.name}
                 order={rowIndex * 2 + i + 1}
                 present={student.present}
+                outing={student.present && student.outing === true}
               />
             ))}
             {row.length === 1 && (
