@@ -24,7 +24,26 @@ export type Room = {
 export type RoomDetail = {
   number: string;
   students: Student[];
+  /** 배정돼 있지만 명단에 없는 학생(DataGSM id 없음)의 인원(#425). 명단이 다 있으면 없다. */
+  unlisted?: { assigned: number; present: number; outing: number };
 };
+
+/** 카드 인원에서 명단 인원을 뺀, 명단에 없는 학생 수. 명단이 카드보다 짧지 않으면 없다. */
+export function unlistedIn(
+  room: Room,
+  students: Student[],
+): RoomDetail["unlisted"] {
+  const listed = studentsAttendance(students);
+  if (listed.assigned >= room.assigned) return undefined;
+  const assigned = room.assigned - listed.assigned;
+  // 카드와 명단을 받은 시점이 달라도 명단에 없는 학생 수를 넘지 않게 한다.
+  const clamp = (count: number) => Math.min(Math.max(count, 0), assigned);
+  return {
+    assigned,
+    present: clamp(room.present - listed.present),
+    outing: clamp((room.outing ?? 0) - countOuting(students)),
+  };
+}
 
 export function roomAttendance(room: Room) {
   return { assigned: room.assigned, present: room.present };

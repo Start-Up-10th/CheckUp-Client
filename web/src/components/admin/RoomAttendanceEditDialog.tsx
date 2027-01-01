@@ -40,8 +40,10 @@ export function RoomAttendanceEditDialog({
   const [pendingStudents, setPendingStudents] = useState<Student[]>(
     room.students,
   );
-  const { assigned, present } = studentsAttendance(pendingStudents);
-  const outing = countOuting(pendingStudents);
+  const listed = studentsAttendance(pendingStudents);
+  const assigned = listed.assigned + (room.unlisted?.assigned ?? 0);
+  const present = listed.present + (room.unlisted?.present ?? 0);
+  const outing = countOuting(pendingStudents) + (room.unlisted?.outing ?? 0);
 
   function setStudentChoice(studentId: string, choice: AttendanceChoice) {
     setPendingStudents((students) =>
@@ -84,6 +86,12 @@ export function RoomAttendanceEditDialog({
           배정 {assigned}명 · 출석 {present}명
           {outing > 0 && ` · 외출 ${outing}명`}
         </p>
+        {room.unlisted && (
+          <p className="text-[12px] leading-4 text-admin-textFaint xl:text-[13px]">
+            명단에 없는 학생 {room.unlisted.assigned}명은 여기서 보거나 바꿀 수
+            없습니다.
+          </p>
+        )}
 
         <div className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto pt-3">
           {sortedRoomStudents(pendingStudents).map((student, index) => (

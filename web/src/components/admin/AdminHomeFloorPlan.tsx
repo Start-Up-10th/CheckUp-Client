@@ -19,6 +19,7 @@ import {
   countOuting,
   isOuting,
   summarizeAttendance,
+  unlistedIn,
   type Floor,
   type Room,
   type RoomDetail,
@@ -265,6 +266,7 @@ export function AdminHomeFloorPlan() {
       setDialogRoom({
         number: room.number,
         students: room.students,
+        unlisted: unlistedIn(room, room.students),
         date: displayDate,
       });
       setDialogStage("view");
@@ -273,7 +275,12 @@ export function AdminHomeFloorPlan() {
     try {
       const students = await gateway.students(room.number, queryDate);
       if (request !== roomRequest.current) return;
-      setDialogRoom({ number: room.number, students, date: displayDate });
+      setDialogRoom({
+        number: room.number,
+        students,
+        unlisted: unlistedIn(room, students),
+        date: displayDate,
+      });
       setDialogStage("view");
     } catch (error) {
       if (request !== roomRequest.current) return;
@@ -359,7 +366,8 @@ export function AdminHomeFloorPlan() {
     } finally {
       saving.current = false;
     }
-    const presentCount = students.filter((student) => student.present).length;
+    // 명단에 없는 학생이 있는 호실은 명단으로 셀 수 없어 인원을 두고 층 현황을 다시 받는다(#425).
+    const counted = !dialogRoom.unlisted;
     const saved = (studentId: string) =>
       students.find((item) => item.studentId === studentId);
     setByFloor((prev) => {
@@ -372,8 +380,10 @@ export function AdminHomeFloorPlan() {
           room.number === roomNumber
             ? {
                 ...room,
-                present: presentCount,
-                outing: countOuting(students),
+                ...(counted && {
+                  present: students.filter((student) => student.present).length,
+                  outing: countOuting(students),
+                }),
                 // 카드 이름의 출석·외출 표시도 저장한 상태로 바꾼다.
                 students: room.students?.map((student) => {
                   const next = saved(student.studentId);
@@ -391,6 +401,7 @@ export function AdminHomeFloorPlan() {
       };
     });
     closeDialog();
+    if (!counted) retryLoad();
     showToast({ variant: "success", message: "출석 상태를 저장했습니다." });
   }
 

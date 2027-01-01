@@ -327,6 +327,10 @@ describe("AdminHomeFloorPlan 호실 상세", () => {
 
   it("상세·수정 다이얼로그는 N인실 대신 배정·출석 인원으로 표기한다", async () => {
     const gateway = withoutRoster(createMockRoomGateway());
+    // 카드 배정 인원을 아래 3명 명단에 맞춘다.
+    gateway.floor = vi
+      .fn()
+      .mockResolvedValue([{ number: "402", assigned: 3, present: 2 }]);
     gateway.students = vi.fn().mockResolvedValue([
       { studentId: "1", name: "김도현", present: true },
       { studentId: "2", name: "박서연", present: false },
@@ -390,6 +394,46 @@ describe("AdminHomeFloorPlan 호실 수정", () => {
     expect(save.mock.calls[0][1][0].present).toBe(false);
     expect(screen.getByRole("button", { name: /^402/ })).toHaveTextContent(
       "3/4명",
+    );
+  });
+
+  it("명단에서 빠진 학생은 호실 창 인원에 넣고 저장 뒤 층 현황을 다시 받는다", async () => {
+    const gateway = createMockRoomGateway();
+    const floor = gateway.floor;
+    // 402호에 명단에는 없는 외출 중인 출석 학생 1명을 더한다(#425).
+    gateway.floor = vi.fn(async (floorNumber, date) =>
+      (await floor(floorNumber, date)).map((room) =>
+        room.number === "402"
+          ? {
+              ...room,
+              assigned: room.assigned + 1,
+              present: room.present + 1,
+              outing: (room.outing ?? 0) + 1,
+            }
+          : room,
+      ),
+    );
+    await renderOnFloorFour(gateway);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^402/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("배정 5명 · 출석 5명 · 외출 1명");
+    expect(dialog).toHaveTextContent("명단에 없는 학생 1명");
+    fireEvent.click(screen.getByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
+    const calls = vi.mocked(gateway.floor).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    await screen.findByText("출석 상태를 저장했습니다.");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^402/ })).toHaveTextContent(
+        "4/5명",
+      ),
+    );
+    expect(gateway.floor).toHaveBeenCalledTimes(calls + 1);
+    fireEvent.click(screen.getByRole("button", { name: /^402/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "배정 5명 · 출석 4명 · 외출 1명",
     );
   });
 
