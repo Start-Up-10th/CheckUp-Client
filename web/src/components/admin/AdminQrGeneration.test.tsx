@@ -342,3 +342,32 @@ describe("AdminQrGeneration 늦게 온 응답 (#417)", () => {
     );
   });
 });
+
+describe("AdminQrGeneration 방향 전환과 429 안내 (#417)", () => {
+  it("429 안내가 떠 있을 때 방향을 바꾸면 안내를 내린다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, SESSION))
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValue(json(201, { ...SESSION, sessionId: "exit-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminQrGeneration />);
+    await screen.findByText("남은 유효 시간");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_TICK_MS);
+    });
+    expect(screen.getByText("잠시 후 다시 시도해 주세요.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    // 토스트는 사라지는 애니메이션(200ms) 동안 마지막 메시지를 그린다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(
+      screen.queryByText("잠시 후 다시 시도해 주세요."),
+    ).not.toBeInTheDocument();
+  });
+});

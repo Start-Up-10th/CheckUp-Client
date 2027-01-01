@@ -198,6 +198,7 @@ export function AdminQrGeneration({
           // 다른 방향의 QR이 잠깐이라도 남지 않게 바로 내리고 새 세션을 기다린다.
           setSession(null);
           setError(null);
+          setRateLimited(false);
           setDirection(next);
         }}
       />
