@@ -19,9 +19,11 @@ describe("createMockRoomGateway", () => {
     const students = await gateway.students("402");
     const target = students.find((student) => student.present)!;
 
-    await gateway.save("402", [
-      { studentId: target.studentId, present: false },
-    ]);
+    await gateway.save(
+      "402",
+      [{ studentId: target.studentId, present: false }],
+      "2026-10-29",
+    );
 
     const after = (await gateway.floor(4))[1];
     expect(after.present).toBe(before.present - 1);
@@ -36,7 +38,11 @@ describe("createMockRoomGateway", () => {
     const gateway = createMockRoomGateway();
 
     await expect(
-      gateway.save("402", [{ studentId: "99999", present: true }]),
+      gateway.save(
+        "402",
+        [{ studentId: "99999", present: true }],
+        "2026-10-29",
+      ),
     ).rejects.toMatchObject({
       status: 400,
       code: "STUDENT_NOT_IN_ROOM",

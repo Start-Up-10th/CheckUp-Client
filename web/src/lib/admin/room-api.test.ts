@@ -234,14 +234,20 @@ describe("saveRoomAttendance", () => {
   it("바뀐 학생만 숫자 ID로 PUT한다", async () => {
     const fetchMock = respond(204);
 
-    await saveRoomAttendance("401", [
-      { studentId: "11", present: false },
-      { studentId: "12", present: true },
-    ]);
+    await saveRoomAttendance(
+      "401",
+      [
+        { studentId: "11", present: false },
+        { studentId: "12", present: true },
+      ],
+      "2026-10-29",
+    );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/v1/room/401/attendance?purpose=DORMITORY");
+    expect(url).toBe(
+      "/api/v1/room/401/attendance?purpose=DORMITORY&date=2026-10-29",
+    );
     expect(init.method).toBe("PUT");
     expect(JSON.parse(init.body)).toEqual({
       students: [
@@ -258,7 +264,7 @@ describe("saveRoomAttendance", () => {
       present: true,
     }));
 
-    await saveRoomAttendance("401", changes);
+    await saveRoomAttendance("401", changes, "2026-10-29");
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).students).toHaveLength(
@@ -270,7 +276,11 @@ describe("saveRoomAttendance", () => {
     respond(400, { code: "STUDENT_NOT_IN_ROOM" });
 
     await expect(
-      saveRoomAttendance("401", [{ studentId: "99", present: true }]),
+      saveRoomAttendance(
+        "401",
+        [{ studentId: "99", present: true }],
+        "2026-10-29",
+      ),
     ).rejects.toMatchObject({
       status: 400,
       code: "STUDENT_NOT_IN_ROOM",

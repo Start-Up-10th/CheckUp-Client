@@ -207,16 +207,18 @@ export async function saveRoomOuting(
 
 /**
  * `PUT /api/v1/room/{호실}/attendance`: 바뀐 학생의 출석 상태를 저장한다(성공 204). 서버는 호실 학생이 아닌 학생이
- * 하나라도 있으면 400 STUDENT_NOT_IN_ROOM으로 아무것도 저장하지 않는다. 50명을 넘으면 나눠 보낸다.
+ * 하나라도 있으면 400 STUDENT_NOT_IN_ROOM으로 아무것도 저장하지 않는다. `date`가 오늘 운영일이 아니면
+ * 400으로 거절한다. 50명을 넘으면 나눠 보낸다.
  */
 export async function saveRoomAttendance(
   roomNumber: string,
   changes: Array<{ studentId: string; present: boolean }>,
+  date: string,
 ): Promise<void> {
   for (let start = 0; start < changes.length; start += MAX_STUDENTS_PER_SAVE) {
     const chunk = changes.slice(start, start + MAX_STUDENTS_PER_SAVE);
     await request(
-      `/${encodeURIComponent(roomNumber)}/attendance?purpose=DORMITORY`,
+      `/${encodeURIComponent(roomNumber)}/attendance?purpose=DORMITORY&date=${date}`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

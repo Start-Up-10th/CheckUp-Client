@@ -726,3 +726,88 @@ describe("AdminHomeFloorPlan 외출 (#413)", () => {
     expect(saveOuting).not.toHaveBeenCalled();
   });
 });
+
+describe("AdminHomeFloorPlan 08:00 경계 (#418)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  // 2026-10-30 07:59 KST(10-29 운영일)와 08:01 KST
+  const BEFORE = new Date("2026-10-29T22:59:00Z");
+  const AFTER = new Date("2026-10-29T23:01:00Z");
+
+  async function openEdit(gateway: RoomGateway) {
+    await renderOnFloorFour(gateway);
+    fireEvent.click(await screen.findByRole("button", { name: /^402/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
+  }
+
+  it("저장 요청에 창을 연 운영일을 보낸다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    const save = vi.spyOn(gateway, "save");
+    await openEdit(gateway);
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    await screen.findByText("출석 상태를 저장했습니다.");
+    expect(save.mock.calls[0][2]).toBe("2026-10-29");
+  });
+
+  it("08:00이 지난 뒤 저장하면 보내지 않고 창을 닫는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    const save = vi.spyOn(gateway, "save");
+    await openEdit(gateway);
+
+    vi.setSystemTime(AFTER);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(
+      await screen.findByText("운영일이 바뀌어 호실 창을 닫았습니다."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("출석 저장 중 08:00이 지나면 외출은 보내지 않는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    gateway.save = vi.fn(async () => {
+      vi.setSystemTime(AFTER);
+    });
+    const saveOuting = vi.spyOn(gateway, "saveOuting");
+    await openEdit(gateway);
+    fireEvent.click(screen.getAllByRole("button", { name: "외출" })[1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(
+      await screen.findByText("운영일이 바뀌어 호실 창을 닫았습니다."),
+    ).toBeInTheDocument();
+    expect(gateway.save).toHaveBeenCalledTimes(1);
+    expect(saveOuting).not.toHaveBeenCalled();
+  });
+
+  it("창을 연 채 08:00이 지나면 저절로 닫고 새 운영일 현황을 받는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    const floor = vi.spyOn(gateway, "floor");
+    await openEdit(gateway);
+    const calls = floor.mock.calls.length;
+
+    vi.setSystemTime(AFTER);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(floor.mock.calls.length).toBeGreaterThan(calls);
+    expect(
+      screen.getByRole("button", { name: /^날짜 선택, 지금 2026.10.30/ }),
+    ).toBeInTheDocument();
+  });
+});
