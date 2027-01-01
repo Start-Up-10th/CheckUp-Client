@@ -308,3 +308,66 @@ describe("AdminQrGeneration 들어옴·나감 (#413)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("AdminQrGeneration 늦게 온 응답 (#417)", () => {
+  it("나감으로 바꾼 뒤 온 들어옴 세션은 화면에 쓰지 않고 종료한다", async () => {
+    let resolveEntry!: (response: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          resolveEntry = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(json(201, { ...SESSION, sessionId: "exit-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = render(<AdminQrGeneration />);
+    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    await screen.findByText("남은 유효 시간");
+
+    await act(async () => {
+      resolveEntry(json(201, SESSION));
+    });
+
+    expect(navigator.sendBeacon).toHaveBeenCalledTimes(1);
+    expect(navigator.sendBeacon).toHaveBeenCalledWith(
+      `/api/v1/qr/${SESSION.sessionId}/close`,
+    );
+
+    // 늦은 응답이 화면의 세션을 덮었다면 여기서 exit-1이 종료되지 않는다.
+    unmount();
+    expect(navigator.sendBeacon).toHaveBeenLastCalledWith(
+      "/api/v1/qr/exit-1/close",
+    );
+  });
+});
+
+describe("AdminQrGeneration 방향 전환과 429 안내 (#417)", () => {
+  it("429 안내가 떠 있을 때 방향을 바꾸면 안내를 내린다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, SESSION))
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValue(json(201, { ...SESSION, sessionId: "exit-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminQrGeneration />);
+    await screen.findByText("남은 유효 시간");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_FIRST_TICK_MS);
+    });
+    expect(screen.getByText("잠시 후 다시 시도해 주세요.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    // 토스트는 사라지는 애니메이션(200ms) 동안 마지막 메시지를 그린다.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(
+      screen.queryByText("잠시 후 다시 시도해 주세요."),
+    ).not.toBeInTheDocument();
+  });
+});
