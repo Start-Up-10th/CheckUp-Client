@@ -60,7 +60,8 @@ export function StudentSidebar({
 
   return (
     <aside
-      className={`hidden h-dvh w-[300px] shrink-0 flex-col gap-1 px-5 pb-6 pt-7 xl:sticky xl:top-0 xl:flex ${
+      // sticky가 쌓임 맥락을 만들어 z-index가 없으면 안의 로그아웃 확인 창이 뒤에 오는 relative 본문에 덮인다.
+      className={`hidden h-dvh w-[300px] shrink-0 flex-col gap-1 px-5 pb-6 pt-7 xl:sticky xl:top-0 xl:z-10 xl:flex ${
         camera
           ? "border-r border-admin-border bg-admin-surface dark:border-white/10 dark:bg-admin-ink"
           : "border-r border-admin-border bg-admin-surface"
