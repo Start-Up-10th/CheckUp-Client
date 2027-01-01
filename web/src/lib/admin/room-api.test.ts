@@ -140,6 +140,33 @@ describe("fetchFloorPlan", () => {
 
     expect(rooms[0]).toMatchObject({ assigned: 2, present: 2 });
   });
+
+  it("명단에서 빠진 학생이 있는 호실은 층 현황 인원을 쓴다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        status: 200,
+        json: async () =>
+          url.includes("/floor/students")
+            ? {
+                rooms: [
+                  {
+                    dormitoryRoom: 301,
+                    students: [
+                      { student_id: 7, student_name: "김도현", attended: true },
+                    ],
+                  },
+                ],
+              }
+            : { rooms: [{ dormitoryRoom: 301, attended: 1, assigned: 2 }] },
+      })),
+    );
+
+    const rooms = await fetchFloorPlan(3);
+
+    expect(rooms[0]).toMatchObject({ assigned: 2, present: 1 });
+  });
 });
 
 describe("fetchFloorRooms", () => {

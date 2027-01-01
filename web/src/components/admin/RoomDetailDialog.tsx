@@ -25,8 +25,10 @@ export function RoomDetailDialog({
   onClose,
   onEdit,
 }: RoomDetailDialogProps) {
-  const { assigned, present } = studentsAttendance(room.students);
-  const outing = countOuting(room.students);
+  const listed = studentsAttendance(room.students);
+  const assigned = listed.assigned + (room.unlisted?.assigned ?? 0);
+  const present = listed.present + (room.unlisted?.present ?? 0);
+  const outing = countOuting(room.students) + (room.unlisted?.outing ?? 0);
 
   const panelRef = useModalDialog<HTMLDivElement>(onClose);
 
@@ -55,6 +57,12 @@ export function RoomDetailDialog({
           배정 {assigned}명 · 출석 {present}명
           {outing > 0 && ` · 외출 ${outing}명`}
         </p>
+        {room.unlisted && (
+          <p className="text-[12px] leading-4 text-admin-textFaint xl:text-[13px]">
+            명단에 없는 학생 {room.unlisted.assigned}명은 여기서 보거나 바꿀 수
+            없습니다.
+          </p>
+        )}
 
         <div className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto pt-3">
           {sortedRoomStudents(room.students).map((student, index) => (
