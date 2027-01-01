@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useModalDialog } from "@/lib/admin/use-modal-dialog";
 
 type StudentConfirmDialogProps = {
@@ -12,6 +12,10 @@ type StudentConfirmDialogProps = {
   /** `취소`·Esc·바깥 누르기: 창만 닫고 아무 것도 하지 않는다. */
   onCancel: () => void;
   onConfirm: () => void;
+  /** 요청 중: 두 버튼을 잠그고 창을 닫지 않는다. */
+  pending?: boolean;
+  /** 실행에 실패하면 창 안에 보이는 안내. */
+  error?: ReactNode;
 };
 
 /**
@@ -25,16 +29,22 @@ export function StudentConfirmDialog({
   tone = "accent",
   onCancel,
   onConfirm,
+  pending = false,
+  error,
 }: StudentConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const panelRef = useModalDialog<HTMLDivElement>(onCancel);
+  const panelRef = useModalDialog<HTMLDivElement>(close);
+
+  function close() {
+    if (!pending) onCancel();
+  }
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1c1e]/45 dark:bg-black/60 animate-dim-in motion-reduce:animate-none"
       role="presentation"
-      onClick={onCancel}
+      onClick={close}
     >
       <div
         role="dialog"
@@ -58,19 +68,22 @@ export function StudentConfirmDialog({
         >
           {description}
         </p>
+        {error}
 
         <div className="flex w-full items-start justify-end gap-2 pt-3.5">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-[13px] bg-admin-ghost-bg px-5 py-3 text-[13px] font-bold leading-4 text-admin-ghost-text transition-colors hover:bg-admin-border xl:text-sm xl:leading-[17px]"
+            disabled={pending}
+            className="disabled:opacity-60 rounded-[13px] bg-admin-ghost-bg px-5 py-3 text-[13px] font-bold leading-4 text-admin-ghost-text transition-colors hover:bg-admin-border xl:text-sm xl:leading-[17px]"
           >
             취소
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-[13px] px-5 py-3 text-[13px] font-bold leading-4 transition xl:text-sm xl:leading-[17px] ${
+            disabled={pending}
+            className={`disabled:opacity-60 rounded-[13px] px-5 py-3 text-[13px] font-bold leading-4 transition xl:text-sm xl:leading-[17px] ${
               tone === "danger"
                 ? "bg-admin-danger-bg text-admin-danger-text hover:bg-admin-danger-border"
                 : "bg-admin-accent-bg text-admin-accent-text hover:brightness-95"

@@ -421,6 +421,30 @@ describe("StudentMyPage 본인 정보", () => {
     },
   );
 
+  it("로그아웃에 실패하면 확인 창에 머물며 알리고, 요청 중에는 다시 누를 수 없다(#420)", async () => {
+    const fetchMock = mockMe(200, me());
+    render(<StudentMyPage />);
+    await screen.findAllByText("홍길동");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+
+    fireEvent.click(
+      within(screen.getByRole("main")).getByRole("button", {
+        name: "로그아웃",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "로그아웃" });
+    fireEvent.click(confirm);
+    expect(confirm).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "취소" })).toBeDisabled();
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "로그아웃하지 못했어요",
+    );
+    expect(confirm).toBeEnabled();
+    expect(replace).not.toHaveBeenCalledWith("/login");
+  });
+
   it("호실이 배정되지 않았으면 호실 미배정", async () => {
     mockMe(200, me({ ...STUDENT, dormitoryRoom: null, dormitoryFloor: null }));
     render(<StudentMyPage />);

@@ -39,19 +39,27 @@ function TabIcon({ src }: { src: string }) {
 export function AdminBottomTabBar({ activePath }: { activePath?: string }) {
   const currentPath = usePathname();
   const pathname = activePath ?? currentPath;
-  const logout = useAdminLogout();
+  const { logout, pending, failed, reset } = useAdminLogout();
   // 시트를 연 주소를 기억한다. 주소가 바뀌면(뒤로 가기 등) 자동으로 닫힌 것으로 본다.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
-  const menuOpen = openedAt === pathname;
+  // 요청 중에 시트를 닫았어도 실패하면 다시 열어 알린다.
+  const menuOpen = openedAt === pathname || failed;
   const homeActive = isAdminNavActive(pathname, "/admin");
+
+  function closeMenu() {
+    setOpenedAt(null);
+    reset();
+  }
 
   return (
     <>
       {menuOpen ? (
         <AdminMenuSheet
           pathname={pathname}
-          onClose={() => setOpenedAt(null)}
+          onClose={closeMenu}
           onLogout={logout}
+          logoutPending={pending}
+          logoutFailed={failed}
         />
       ) : null}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex h-[60px] items-stretch bg-admin-surface shadow-[inset_0_1px_0_0_rgb(var(--admin-border))] xl:hidden">
@@ -59,7 +67,7 @@ export function AdminBottomTabBar({ activePath }: { activePath?: string }) {
           href="/admin"
           aria-label="홈"
           aria-current={homeActive ? "page" : undefined}
-          onClick={() => setOpenedAt(null)}
+          onClick={closeMenu}
           className={`flex flex-1 items-center justify-center ${
             homeActive
               ? "text-admin-attendance-text"
@@ -72,7 +80,7 @@ export function AdminBottomTabBar({ activePath }: { activePath?: string }) {
           type="button"
           aria-label="메뉴"
           aria-expanded={menuOpen}
-          onClick={() => setOpenedAt(menuOpen ? null : pathname)}
+          onClick={() => (menuOpen ? closeMenu() : setOpenedAt(pathname))}
           className={`flex flex-1 items-center justify-center ${
             homeActive
               ? "text-[#b9b9be] dark:text-admin-textFaint"
