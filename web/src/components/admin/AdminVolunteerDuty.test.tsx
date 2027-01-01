@@ -141,7 +141,7 @@ describe("AdminVolunteerDuty", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "이미 봉사를 완료했습니다.",
     );
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(screen.getByText("김도현")).toBeInTheDocument();
   });
 
@@ -300,7 +300,7 @@ describe("AdminVolunteerDuty", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "이미 횟수를 처리한 미이행입니다. 봉사자 명단에서 조정해 주세요.",
     );
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it("달력 버튼에는 오늘 운영일의 연월일이 보인다", () => {
@@ -365,5 +365,102 @@ describe("AdminVolunteerDuty", () => {
     render(<AdminVolunteerDuty />);
 
     expect(screen.getByText("10/01 당일 봉사자")).toBeInTheDocument();
+  });
+
+  async function openTodayAdjust() {
+    const dialogRecord = {
+      id: 2405,
+      studentId: "2405",
+      name: "김도현",
+      roomNumber: 412,
+      status: "missed" as const,
+      adjusted: false,
+    };
+    const day = vi.fn().mockResolvedValue([dialogRecord]);
+    const adjustMissed = vi
+      .fn()
+      .mockResolvedValue({ ...dialogRecord, adjusted: true, addedCount: 1 });
+    // 저장 뒤 재조회가 끝나지 않게 해, 저장이 명단에 넣은 값만 본다.
+    const list = vi.fn().mockReturnValue(new Promise(() => {}));
+    renderPlain(
+      <VolunteerGatewayProvider
+        value={{
+          ...mockGateway,
+          list,
+          adjustMissed,
+          history: { ...mockGateway.history!, day },
+        }}
+      >
+        <AdminVolunteerDuty />
+      </VolunteerGatewayProvider>,
+    );
+    await act(async () => {});
+    fireEvent.click(
+      screen.getByRole("button", { name: "날짜 선택, 지금 2026.10.01" }),
+    );
+    const calendar = screen.getByRole("dialog", { name: "날짜 선택" });
+    fireEvent.click(within(calendar).getByRole("button", { name: /김도현/ }));
+    return { adjustMissed, day };
+  }
+
+  async function saveOneMore() {
+    const dialog = screen.getByRole("dialog", { name: "김도현" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /늘리기$/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "저장" }));
+    await act(async () => {});
+  }
+
+  it("08:00을 넘겨 저장해도 창을 연 날짜로 보낸다", async () => {
+    const { adjustMissed } = await openTodayAdjust();
+    vi.setSystemTime(new Date("2026-10-02T00:00:00Z"));
+
+    await saveOneMore();
+
+    expect(adjustMissed).toHaveBeenCalledWith(
+      "2026-10-01",
+      expect.any(Number),
+      1,
+      "",
+    );
+  });
+
+  it("창을 연 뒤 갱신된 학생 정보에 횟수를 더한다", async () => {
+    await openTodayAdjust();
+    act(() =>
+      setRoster(
+        getRoster().map((student) =>
+          student.studentId === "2405"
+            ? { ...student, count: 7, duty: "none" as const }
+            : student,
+        ),
+      ),
+    );
+
+    await saveOneMore();
+
+    expect(countOf("2405")).toBe(8);
+    expect(
+      getRoster().find((student) => student.studentId === "2405")?.duty,
+    ).toBe("none");
+  });
+
+  it("탭으로 돌아오면 기록을 다시 받고, 실패해도 이전 기록을 둔다", async () => {
+    const { day } = await openTodayAdjust();
+    day.mockRejectedValue(new Error("network"));
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(day).toHaveBeenCalledTimes(2);
+    fireEvent.click(
+      screen.getByRole("button", { name: "날짜 선택, 지금 2026.10.01" }),
+    );
+    expect(
+      within(screen.getByRole("dialog", { name: "날짜 선택" })).getByRole(
+        "button",
+        { name: /김도현/ },
+      ),
+    ).toBeInTheDocument();
   });
 });

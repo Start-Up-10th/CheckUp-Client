@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { redirectToAdminLogin } from "@/lib/admin/admin-session";
+import { operatingDayKey } from "@/lib/admin/operating-day";
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import {
   useVolunteerGateway,
@@ -22,11 +23,16 @@ type RosterState = {
 
 /**
  * 봉사 명단(07)과 당일 봉사자(06)가 같은 명단을 보도록 화면 밖에 둔 저장소다. 화면마다 상태를 따로 두면
- * 07에서 지정한 학생이 06으로 이동하면서 사라진다. 명단은 서버에서 한 번 받아 두 화면이 나눠 쓴다.
+ * 07에서 지정한 학생이 06으로 이동하면서 사라진다. 두 화면이 나눠 쓰며, 화면에 들어오거나
+ * 탭으로 돌아오거나 운영일이 바뀌면 다시 받는다(#419).
  */
 const INITIAL: RosterState = { roster: [], status: "idle", rateLimited: false };
 let state: RosterState = INITIAL;
 let requestId = 0;
+/** 진행 중인 요청의 id. 없으면 null. */
+let pendingId: number | null = null;
+/** 마지막으로 명단을 받기 시작한 운영일. */
+let loadedDay = "";
 /** 진행 중인 새로고침마다, 그동안 성공한 동작이 돌려준 학생 상태. 응답이 오면 그 위에 덮어쓴다. */
 const activeOverlays = new Set<Map<number, RosterStudent>>();
 const listeners = new Set<() => void>();
@@ -71,6 +77,8 @@ export function resetRoster(): void {
  */
 export async function loadRoster(gateway: VolunteerGateway): Promise<void> {
   const id = ++requestId;
+  pendingId = id;
+  loadedDay = operatingDayKey(new Date());
   // 이미 보이는 명단은 다시 받는 동안에도, 받지 못했을 때도 그대로 둔다(충돌 뒤 조용한 새로고침).
   const silent = state.status === "ready";
   const overlay = new Map<number, RosterStudent>();
@@ -103,6 +111,7 @@ export async function loadRoster(gateway: VolunteerGateway): Promise<void> {
     });
   } finally {
     activeOverlays.delete(overlay);
+    if (pendingId === id) pendingId = null;
   }
 }
 
@@ -119,7 +128,7 @@ function getServerSnapshot(): RosterState {
   return INITIAL;
 }
 
-/** 명단과 불러오기 상태. 아직 불러오지 않았으면 처음 쓰는 화면이 서버에서 받는다. */
+/** 명단과 불러오기 상태. 다시 받는 동안에는 이전 명단을 보인다. */
 export function useVolunteerRoster(): {
   roster: RosterStudent[];
   status: RosterStatus;
@@ -137,8 +146,24 @@ export function useVolunteerRoster(): {
   const reload = useCallback(() => void loadRoster(gateway), [gateway]);
 
   useEffect(() => {
-    if (status === "idle") reload();
-  }, [status, reload]);
+    function refresh() {
+      // 두 화면이나 Strict Mode 재실행이 같은 요청을 겹쳐 보내지 않게 한다.
+      if (pendingId !== requestId) reload();
+    }
+    function onVisible() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    function checkDay() {
+      if (operatingDayKey(new Date()) !== loadedDay) refresh();
+    }
+    refresh();
+    const timer = setInterval(checkDay, 1_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reload]);
 
   return { roster, status, rateLimited, updateStudent, reload };
 }
