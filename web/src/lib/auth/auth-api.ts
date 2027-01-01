@@ -96,6 +96,8 @@ export async function logout(): Promise<void> {
   const res = await fetch("/api/v1/auth/logout", {
     method: "POST",
     credentials: "include",
+    // 응답이 없으면 잠긴 버튼과 확인 창이 풀리지 않는다.
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`authLogout: ${res.status}`);
 }

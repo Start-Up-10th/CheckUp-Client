@@ -1,11 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { LogoutFailedMessage } from "@/components/LogoutFailedMessage";
 import { useAdminLogout } from "@/lib/admin/use-admin-logout";
 
 // REQ-AUTH-001·003: 관리자 권한 없는 계정 로그인 시 예외 화면. 문구는 명세(REQ-UI-006 표)와 같다.
 export default function AdminUnauthorizedPage() {
-  const logout = useAdminLogout();
+  const { logout, pending, failed } = useAdminLogout();
 
   return (
     <div className="absolute left-1/2 top-1/2 w-[300px] -translate-x-1/2 -translate-y-1/2 text-center">
@@ -26,10 +27,12 @@ export default function AdminUnauthorizedPage() {
       <button
         type="button"
         onClick={logout}
-        className="w-full rounded-[6px] border border-[#e2e8f0] bg-[#f8fafc] transition-colors hover:bg-[#f1f5f9] dark:border-admin-border dark:bg-admin-surface dark:text-admin-text dark:hover:bg-admin-rowSurface py-3 text-[14px] font-medium text-[#0f172a]"
+        disabled={pending}
+        className="disabled:opacity-60 w-full rounded-[6px] border border-[#e2e8f0] bg-[#f8fafc] transition-colors hover:bg-[#f1f5f9] dark:border-admin-border dark:bg-admin-surface dark:text-admin-text dark:hover:bg-admin-rowSurface py-3 text-[14px] font-medium text-[#0f172a]"
       >
         로그인 페이지로 돌아가기
       </button>
+      {failed && <LogoutFailedMessage />}
     </div>
   );
 }

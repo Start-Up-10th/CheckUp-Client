@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FaceReRegisterDialog } from "@/components/admin/FaceReRegisterDialog";
 import { ToastLayer, useToast } from "@/components/admin/Toast";
+import { LogoutFailedMessage } from "@/components/LogoutFailedMessage";
 import { ModeToggle } from "@/components/ModeToggle";
 import { MaskIcon } from "@/components/student/MaskIcon";
 import { useAdminLogout } from "@/lib/admin/use-admin-logout";
@@ -42,7 +43,11 @@ export function AdminMyPage({
   faceDone?: boolean;
 }) {
   const { theme, toggleTheme } = useTheme();
-  const logout = useAdminLogout();
+  const {
+    logout,
+    pending: loggingOut,
+    failed: logoutFailed,
+  } = useAdminLogout();
   const router = useRouter();
   const { showToast } = useToast();
   const [checking, setChecking] = useState(false);
@@ -140,10 +145,12 @@ export function AdminMyPage({
             </button>
           </div>
           <div className="flex-1 xl:hidden" />
+          {logoutFailed && <LogoutFailedMessage />}
           <button
             type="button"
             onClick={logout}
-            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-admin-danger-border bg-admin-danger-bg px-[18px] text-[15px] font-medium leading-normal text-admin-danger-text transition-colors hover:bg-admin-danger-border xl:hidden"
+            disabled={loggingOut}
+            className="disabled:opacity-60 flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-admin-danger-border bg-admin-danger-bg px-[18px] text-[15px] font-medium leading-normal text-admin-danger-text transition-colors hover:bg-admin-danger-border xl:hidden"
           >
             <MaskIcon
               src="/icons/student-nav/logout.svg"
