@@ -1,7 +1,7 @@
 "use client";
 
 import { ListRowsSkeleton } from "@/components/admin/ListRowsSkeleton";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminContentState } from "@/components/admin/AdminContentState";
 import { FloorTabs } from "@/components/admin/FloorTabs";
 import { ToastLayer, useToast } from "@/components/admin/Toast";
@@ -21,6 +21,7 @@ import {
 import {
   failureToast,
   listFailureToast,
+  SAVING_MESSAGE,
   useSingleFlight,
 } from "@/lib/admin/volunteer-action";
 import {
@@ -54,6 +55,9 @@ const CONSECUTIVE_FAILURE_MESSAGE =
 const EXPORT_FAILURE_MESSAGE =
   "봉사 이력을 내려받지 못했습니다. 다시 시도해 주세요.";
 
+/** 횟수 저장 응답을 기다리는 학생. 화면을 떠났다 돌아와도 막도록 컴포넌트 밖에 둔다. */
+const savingIds = new Set<number>();
+
 /**
  * REQ-COM-001: 봉사자 명단 편집(Figma 07). 전체 학생을 층 탭·검색으로 거르고 호실별로 묶어 보여 준다.
  * 학생 행(횟수 칩 `N회 ✎`)을 누르면 상세 다이얼로그에서 봉사·연속 봉사 횟수와 사유를 정해 저장하고 봉사 이력을 본다
@@ -79,6 +83,11 @@ export function AdminVolunteerRoster() {
   const countGateway = useStudentManagementGateway();
   const singleFlight = useSingleFlight();
   const { showToast } = useToast();
+  // 지금 열린 창. 늦게 온 실패 안내에 누구 것인지 붙일 때 본다.
+  const openDialog = useRef(selected);
+  useEffect(() => {
+    openDialog.current = selected;
+  }, [selected]);
   // 다시 받은 명단에 학생이 없으면(삭제 등) 다이얼로그를 보이지 않는다.
   const dialogStudent =
     selected &&
@@ -104,9 +113,13 @@ export function AdminVolunteerRoster() {
   }, [status, rateLimited, showToast]);
 
   function openStudent(studentId: string) {
-    setSelected(
-      roster.find((student) => student.studentId === studentId) ?? null,
-    );
+    const student = roster.find((item) => item.studentId === studentId);
+    if (student && savingIds.has(student.id)) {
+      showToast({ variant: "neutral", message: SAVING_MESSAGE });
+      return;
+    }
+    // 복사해 두어, 늦게 온 저장 응답이 그사이 다시 연 창과 구분한다(#424).
+    setSelected(student ? { ...student } : null);
   }
 
   function handleSave(dialogValue: StudentDialogValue) {
@@ -128,10 +141,11 @@ export function AdminVolunteerRoster() {
     // 연속 횟수만 바꿨을 때만 연속 문구를 쓴다. 둘 다 바꿨으면 일반 문구다.
     const onlyConsecutive = consecutiveChanged && !countChanged;
     return singleFlight(selected.id, async () => {
+      savingIds.add(selected.id);
       try {
         const updated = await countGateway.saveCount(selected, change);
         updateStudent(updated);
-        setSelected(null);
+        setSelected((current) => (current === selected ? null : current));
         showToast({
           variant: "success",
           message: onlyConsecutive
@@ -144,7 +158,9 @@ export function AdminVolunteerRoster() {
         if (error instanceof PartialSaveError) {
           // 반영된 만큼을 명단과 기준값에 넣어, 다시 저장하면 남은 변화만 보낸다.
           updateStudent(error.latest);
-          setSelected(error.saved);
+          setSelected((current) =>
+            current === selected ? error.saved : current,
+          );
           failedConsecutive = error.failed === "consecutive";
           cause = error.cause;
         }
@@ -155,7 +171,17 @@ export function AdminVolunteerRoster() {
             : COUNT_FAILURE_MESSAGE,
           reload,
         );
-        if (failure) showToast(failure);
+        if (failure) {
+          // PartialSaveError면 창의 기준값이 바뀌므로 객체가 아니라 학생으로 비교한다.
+          const late = openDialog.current?.id !== selected.id;
+          showToast(
+            late
+              ? { ...failure, message: `${selected.name}: ${failure.message}` }
+              : failure,
+          );
+        }
+      } finally {
+        savingIds.delete(selected.id);
       }
     });
   }
