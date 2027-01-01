@@ -40,6 +40,7 @@ type Failure =
   | "lowLight"
   | "multipleFaces"
   | "failed"
+  | "cameraLost"
   | "notStudent"
   | "rateLimited"
   | "resetUnavailable";
@@ -50,6 +51,7 @@ const FAILURE_MESSAGES: Record<Failure, string> = {
   lowLight: "조명이 어두워요. 밝은 곳에서 촬영해 주세요.",
   multipleFaces: "여러 명의 얼굴이 보여요. 본인만 나오게 다시 촬영해 주세요.",
   failed: "얼굴 등록에 실패했습니다. 다시 시도해 주세요.",
+  cameraLost: "카메라 연결이 끊겼어요. 다시 촬영해 주세요.",
   notStudent: "학생 계정만 이용할 수 있어요.",
   rateLimited: RATE_LIMIT_MESSAGE,
   // 다시 등록이 409(동시 요청 경합 같은 예외)로 거절됐을 때. 서버는 재등록을 허용하므로 일시 오류로 안내한다(DEC-072).
@@ -94,7 +96,7 @@ export function StudentFaceCapture({
   const flow: FaceFlow = { reset: mode === "reset", fromAdmin };
   const router = useRouter();
   const [entry, setEntry] = useState<Entry>("checking");
-  const { videoRef, status, stream } = useFaceCamera({
+  const { videoRef, status, stream, markLost, restart } = useFaceCamera({
     enabled: entry === "allowed",
   });
   const [phase, setPhase] = useState<Phase>("countdown");
@@ -140,7 +142,14 @@ export function StudentFaceCapture({
 
   useEffect(() => {
     if (status !== "ready" || phase !== "capturing" || !stream) return;
-    const recording = startFaceRecording(stream);
+    let recording: ReturnType<typeof startFaceRecording>;
+    try {
+      recording = startFaceRecording(stream);
+    } catch {
+      // 트랙이 이미 끝난 영상은 `MediaRecorder.start()`가 던진다.
+      markLost();
+      return;
+    }
     if (!recording) return;
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -163,7 +172,7 @@ export function StudentFaceCapture({
       clearTimeout(timer);
       recording.discard();
     };
-  }, [status, phase, stream]);
+  }, [status, phase, stream, markLost]);
 
   // 화면을 벗어나면 보내지 않은 촬영본을 버린다.
   useEffect(
@@ -183,6 +192,7 @@ export function StudentFaceCapture({
     setFailure(null);
     setCount(COUNTDOWN_FROM);
     setPhase("countdown");
+    restart();
   };
 
   const complete = () => {
@@ -224,7 +234,10 @@ export function StudentFaceCapture({
       });
   };
 
-  const done = phase === "done";
+  // 이미 찍어 둔 영상이 있으면 카메라가 끊겨도 `완료`로 보낼 수 있어 안내하지 않는다.
+  const cameraLost = status === "lost" && !hasVideo && !submitting;
+  const done = phase === "done" || cameraLost;
+  const shownFailure = failure ?? (cameraLost ? "cameraLost" : null);
   // 서버가 받는 형식으로 녹화할 수 없는 브라우저. 카메라가 켜진 뒤(브라우저에서만) 확인한다.
   const cannotRecord = status === "ready" && pickFaceVideoType() === null;
   const statusMessage = submitting
@@ -240,10 +253,10 @@ export function StudentFaceCapture({
       {/* 등록 실패는 다른 화면의 상태 메시지와 같은 토스트로 보이고 다시 찍으면 닫힌다. */}
       <ToastLayer
         toast={
-          failure
+          shownFailure
             ? {
-                variant: failure === "rateLimited" ? "neutral" : "error",
-                message: FAILURE_MESSAGES[failure],
+                variant: shownFailure === "rateLimited" ? "neutral" : "error",
+                message: FAILURE_MESSAGES[shownFailure],
               }
             : null
         }
@@ -271,7 +284,7 @@ export function StudentFaceCapture({
           <div className="flex flex-1 items-center justify-center px-[18px]">
             <StudentErrorState
               title="카메라를 사용할 수 없어요"
-              description="브라우저 설정에서 카메라 권한을 허용해 주세요."
+              description="카메라 연결과 권한을 확인해 주세요."
               onRetry={() => window.location.reload()}
             />
           </div>
@@ -310,10 +323,12 @@ export function StudentFaceCapture({
                 }`}
               >
                 {!done && status === "ready" && <FaceTurnGuide />}
-                <FaceCaptureStatus
-                  message={statusMessage}
-                  done={done && hasVideo && !submitting}
-                />
+                {!cameraLost && (
+                  <FaceCaptureStatus
+                    message={statusMessage}
+                    done={done && hasVideo && !submitting}
+                  />
+                )}
               </div>
             </div>
             {done && (

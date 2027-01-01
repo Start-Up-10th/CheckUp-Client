@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => {
     finish: vi.fn(),
     discard: vi.fn(),
     startFaceRecording: vi.fn(),
+    loseCamera: () => {},
+    restartCamera: vi.fn(),
   };
 });
 
@@ -17,17 +19,30 @@ vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("next/font/google", () => ({
   Roboto_Mono: () => ({ className: "mono" }),
 }));
-// 카메라 대역: 켜도 되면(enabled) 바로 준비된 것으로 본다.
-vi.mock("@/lib/student/use-face-camera", () => ({
-  useFaceCamera: ({ enabled }: { enabled: boolean }) => {
-    mocks.cameraEnabled.push(enabled);
-    return {
-      videoRef: { current: null },
-      status: enabled ? "ready" : "requesting",
-      stream: enabled ? {} : null,
-    };
-  },
-}));
+// 카메라 대역: 켜도 되면(enabled) 바로 준비되고, loseCamera로 끊고 restart로 다시 연다.
+vi.mock("@/lib/student/use-face-camera", async () => {
+  const { useCallback, useState } = await import("react");
+  const videoRef = { current: null };
+  const stream = {};
+  return {
+    useFaceCamera: ({ enabled }: { enabled: boolean }) => {
+      mocks.cameraEnabled.push(enabled);
+      const [lost, setLost] = useState(false);
+      const markLost = useCallback(() => setLost(true), []);
+      mocks.loseCamera = markLost;
+      return {
+        videoRef,
+        status: !enabled ? "requesting" : lost ? "lost" : "ready",
+        stream: enabled ? stream : null,
+        markLost,
+        restart: () => {
+          mocks.restartCamera();
+          setLost(false);
+        },
+      };
+    },
+  };
+});
 vi.mock("@/lib/student/face-recorder", () => ({
   pickFaceVideoType: () => mocks.videoType.current,
   startFaceRecording: mocks.startFaceRecording,
@@ -289,6 +304,60 @@ describe("StudentFaceCapture 촬영", () => {
     await advance(3000);
 
     expect(mocks.startFaceRecording).toHaveBeenCalledTimes(2);
+    expect(mocks.restartCamera).toHaveBeenCalledTimes(1);
+  });
+
+  const LOST = "카메라 연결이 끊겼어요. 다시 촬영해 주세요.";
+
+  it.each([
+    ["카운트다운", 1000],
+    ["촬영", 3000],
+  ])(
+    "%s 중에 카메라가 끊기면 안내하고 다시 찍기로 새로 연다",
+    async (_, ms) => {
+      mockApi(READY);
+      render(<StudentFaceCapture />);
+      await advance();
+      for (let passed = 0; passed < ms; passed += 1000) await advance(1000);
+
+      act(() => mocks.loseCamera());
+
+      expect(screen.getByText(LOST)).toBeInTheDocument();
+      expect(completeButton()).toBeDisabled();
+      await advance(6000);
+      expect(mocks.finish).not.toHaveBeenCalled();
+
+      fireEvent.click(retakeButton());
+
+      expect(mocks.restartCamera).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(LOST)).not.toBeInTheDocument();
+      await countdown();
+      await advance(3000);
+      expect(completeButton()).toBeEnabled();
+    },
+  );
+
+  it("녹화를 시작할 수 없으면 오류 화면 대신 끊김을 안내한다", async () => {
+    mocks.startFaceRecording.mockImplementationOnce(() => {
+      throw new DOMException("no live track", "NotSupportedError");
+    });
+    mockApi(READY);
+    render(<StudentFaceCapture />);
+    await advance();
+    await countdown();
+
+    expect(screen.getByText(LOST)).toBeInTheDocument();
+    expect(retakeButton()).toBeEnabled();
+  });
+
+  it("촬영을 마친 뒤 카메라가 끊겨도 찍은 영상은 보낼 수 있다", async () => {
+    mockApi(READY);
+    await renderUntilDone();
+
+    act(() => mocks.loseCamera());
+
+    expect(screen.queryByText(LOST)).not.toBeInTheDocument();
+    expect(completeButton()).toBeEnabled();
   });
 });
 
