@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminContentState } from "@/components/admin/AdminContentState";
 import {
   AdminFloorPlanSkeleton,
@@ -40,6 +40,7 @@ const FLOOR_REFRESH_MS = 30_000;
 const LOAD_FAILED_MESSAGE = "전개도를 불러오지 못했습니다.";
 const ROOM_LOAD_FAILED_MESSAGE = "호실 명단을 불러오지 못했습니다.";
 const SAVE_FAILED_MESSAGE = "전개도 변경에 실패했습니다. 다시 시도해 주세요.";
+const DAY_CHANGED_MESSAGE = "운영일이 바뀌어 호실 창을 닫았습니다.";
 
 /** 호실 카드를 누르면 상세(읽기 전용) -> 수정(토글 편집) 2단계로 연다. */
 type DialogStage = "view" | "edit";
@@ -99,7 +100,10 @@ export function AdminHomeFloorPlan() {
   // 새 현황이 `SKELETON_DELAY_MS`를 넘겨도 오지 않아 격자를 스켈레톤으로 바꿔야 하는 날짜·층의 캐시 키.
   const [slowKey, setSlowKey] = useState<string | null>(null);
   const [failed, setFailed] = useState<FloorFailure | null>(null);
-  const [dialogRoom, setDialogRoom] = useState<RoomDetail | null>(null);
+  const [dialogRoom, setDialogRoom] = useState<
+    // `date`는 창에 보이는 명단의 운영일이다.
+    (RoomDetail & { date: string }) | null
+  >(null);
   const [dialogStage, setDialogStage] = useState<DialogStage>("view");
   // 호실 명단 요청이 겹칠 때 가장 최근 요청만 받아들이기 위한 번호.
   const roomRequest = useRef(0);
@@ -207,6 +211,41 @@ export function AdminHomeFloorPlan() {
     }
   }, [loadFailed, failed, showToast]);
 
+  const closeDialog = useCallback(() => {
+    roomRequest.current += 1;
+    setDialogRoom(null);
+    setDialogStage("view");
+  }, []);
+
+  const retryLoad = useCallback(() => {
+    setFailed(null);
+    setAttempt((count) => count + 1);
+  }, []);
+
+  // REQ-ATT-007: 08:00을 넘긴 호실 창은 전날 명단이라 닫고 새 운영일 현황을 받는다.
+  const expireDialog = useCallback(() => {
+    closeDialog();
+    retryLoad();
+    showToast({ variant: "neutral", message: DAY_CHANGED_MESSAGE });
+  }, [closeDialog, retryLoad, showToast]);
+
+  const dialogDate = dialogRoom?.date;
+  useEffect(() => {
+    // 지난 날짜를 골라 연 창은 조회 전용이라 그대로 둔다.
+    if (!dialogDate || picked) return;
+    function check() {
+      // 저장 중에는 저장 쪽에서 처리하게 둔다. 안내가 겹치지 않는다.
+      if (!saving.current && operatingDayKey(new Date()) !== dialogDate)
+        expireDialog();
+    }
+    const timer = setInterval(check, 1_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [dialogDate, picked, expireDialog]);
+
   if (displayFloor === null && !loadFailed) return <AdminFloorPlanSkeleton />;
 
   function handleSelectFloor(floor: Floor) {
@@ -219,23 +258,22 @@ export function AdminHomeFloorPlan() {
     closeDialog();
   }
 
-  function retryLoad() {
-    setFailed(null);
-    setAttempt((count) => count + 1);
-  }
-
   async function openRoomDetail(room: Room) {
     const request = (roomRequest.current += 1);
     // 층 명단으로 받은 학생이 있으면 다시 요청하지 않고, 누른 카드와 같은 날짜·내용으로 바로 연다.
     if (room.students) {
-      setDialogRoom({ number: room.number, students: room.students });
+      setDialogRoom({
+        number: room.number,
+        students: room.students,
+        date: displayDate,
+      });
       setDialogStage("view");
       return;
     }
     try {
       const students = await gateway.students(room.number, queryDate);
       if (request !== roomRequest.current) return;
-      setDialogRoom({ number: room.number, students });
+      setDialogRoom({ number: room.number, students, date: displayDate });
       setDialogStage("view");
     } catch (error) {
       if (request !== roomRequest.current) return;
@@ -245,12 +283,6 @@ export function AdminHomeFloorPlan() {
       }
       showToast(failureNotice(error, ROOM_LOAD_FAILED_MESSAGE));
     }
-  }
-
-  function closeDialog() {
-    roomRequest.current += 1;
-    setDialogRoom(null);
-    setDialogStage("view");
   }
 
   async function handleSaveRoom(roomNumber: string, students: Student[]) {
@@ -291,11 +323,24 @@ export function AdminHomeFloorPlan() {
     }
     // 저장하는 사이 날짜가 바뀌어도 저장을 시작한 날·층의 캐시에만 반영한다.
     const savedKey = displayFloor && cacheKey(displayDate, displayFloor);
+    const openedDate = dialogRoom.date;
+    const dayChanged = () => operatingDayKey(new Date()) !== openedDate;
+    if (dayChanged()) {
+      expireDialog();
+      return;
+    }
     saving.current = true;
     try {
-      if (changes.length > 0) await gateway.save(roomNumber, changes);
-      if (outingChanges.length > 0)
+      if (changes.length > 0)
+        await gateway.save(roomNumber, changes, openedDate);
+      if (outingChanges.length > 0) {
+        // 외출 저장 API는 `date`를 받지 않아 보내기 직전에 한 번 더 확인한다.
+        if (dayChanged()) {
+          expireDialog();
+          return;
+        }
         await gateway.saveOuting(roomNumber, outingChanges);
+      }
     } catch (error) {
       if (error instanceof AdminUnauthorizedError) {
         redirectToAdminLogin();
