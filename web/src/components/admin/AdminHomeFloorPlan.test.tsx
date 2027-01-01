@@ -741,6 +741,31 @@ describe("AdminHomeFloorPlan 08:00 경계 (#418)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
   }
 
+  it("닫은 창의 외출을 08:00이 지나 못 보내면 호실을 붙여 알린다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    let finish = () => {};
+    gateway.save = vi.fn(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const saveOuting = vi.spyOn(gateway, "saveOuting");
+    await openEdit(gateway);
+    fireEvent.click(screen.getAllByRole("button", { name: "외출" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    vi.setSystemTime(AFTER);
+    await act(async () => finish());
+
+    expect(
+      await screen.findByText(
+        "402호: 운영일이 바뀌어 외출 상태는 저장하지 않았습니다.",
+      ),
+    ).toBeInTheDocument();
+    expect(saveOuting).not.toHaveBeenCalled();
+  });
+
   it("저장 요청에 창을 연 운영일을 보낸다", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(BEFORE);
@@ -808,6 +833,124 @@ describe("AdminHomeFloorPlan 08:00 경계 (#418)", () => {
     expect(floor.mock.calls.length).toBeGreaterThan(calls);
     expect(
       screen.getByRole("button", { name: /^날짜 선택, 지금 2026.10.30/ }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("AdminHomeFloorPlan 늦게 온 저장 응답 (#424)", () => {
+  async function saveThenEditAnotherRoom() {
+    const gateway = createMockRoomGateway();
+    const finishers: Array<() => void> = [];
+    const save = vi.fn(
+      () => new Promise<void>((resolve) => finishers.push(resolve)),
+    );
+    gateway.save = save;
+    await renderOnFloorFour(gateway);
+    await changeFirstRoomAndSave();
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: /^401/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    const finishAll = () =>
+      act(async () => finishers.forEach((finish) => finish()));
+    return { save, finishAll };
+  }
+
+  it("다른 호실 창을 닫지 않는다", async () => {
+    const { finishAll } = await saveThenEditAnotherRoom();
+
+    await finishAll();
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("401");
+  });
+
+  it("다른 호실을 저장하는 중에도 저장을 무시하지 않는다", async () => {
+    const { save, finishAll } = await saveThenEditAnotherRoom();
+
+    for (const button of screen.getAllByRole("button", { name: "미출석" }))
+      fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(save).toHaveBeenCalledTimes(2);
+    await finishAll();
+  });
+});
+
+describe("AdminHomeFloorPlan 저장 중 (#424)", () => {
+  function delayedSave() {
+    const gateway = createMockRoomGateway();
+    let fail: (error: Error) => void = () => {};
+    const save = vi.fn(
+      () => new Promise<void>((_resolve, reject) => (fail = reject)),
+    );
+    gateway.save = save;
+    return {
+      gateway,
+      save,
+      fail: (error: Error) => act(async () => fail(error)),
+    };
+  }
+
+  it("저장 중인 호실은 다시 열지 않는다", async () => {
+    const { gateway, fail } = delayedSave();
+    await renderOnFloorFour(gateway);
+    await changeFirstRoomAndSave();
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^402/ }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      await screen.findByText("저장 중입니다. 잠시 후 다시 눌러 주세요."),
+    ).toBeInTheDocument();
+    await fail(new Error("network"));
+  });
+
+  it("늦게 온 실패는 호실을 붙여 알리고 다른 호실 창은 둔다", async () => {
+    const { gateway, fail } = delayedSave();
+    await renderOnFloorFour(gateway);
+    await changeFirstRoomAndSave();
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: /^401/ }));
+    await screen.findByRole("dialog");
+
+    await fail(new RoomApiError(409, "STUDENT_NOT_IN_ROOM"));
+
+    expect(
+      await screen.findByText(
+        "402호: 전개도 변경에 실패했습니다. 다시 시도해 주세요.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("401");
+  });
+});
+
+describe("AdminHomeFloorPlan 저장 중 화면 이동 (#424)", () => {
+  it("다녀와도 막고, 저장이 끝나면 저장한 상태로 연다", async () => {
+    const gateway = createMockRoomGateway();
+    const realSave = gateway.save;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    gateway.save = async (...args) => {
+      await gate;
+      return realSave(...args);
+    };
+    await renderOnFloorFour(gateway);
+    await changeFirstRoomAndSave();
+    cleanup();
+    await renderOnFloorFour(gateway);
+
+    fireEvent.click(screen.getByRole("button", { name: /^402/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => release());
+    fireEvent.click(screen.getByRole("button", { name: /^402/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    // 첫 학생이 미출석으로 보이면 같은 값을 다시 눌러도 바뀐 것이 없다.
+    fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(
+      await screen.findByText("변경된 내용이 없습니다."),
     ).toBeInTheDocument();
   });
 });

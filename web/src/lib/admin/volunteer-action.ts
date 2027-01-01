@@ -53,6 +53,9 @@ export function listFailureToast(
     : { variant: "error", message };
 }
 
+/** 저장이 끝나기 전인 학생·호실을 다시 열려 할 때. 지금 열면 저장 전 값이 보여 같은 변화를 또 보낼 수 있다. */
+export const SAVING_MESSAGE = "저장 중입니다. 잠시 후 다시 눌러 주세요.";
+
 /** 같은 학생에 대한 요청이 끝나기 전의 중복 클릭을 막는다. */
 export function useSingleFlight() {
   const running = useRef(new Set<number>());
