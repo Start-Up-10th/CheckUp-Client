@@ -1,0 +1,35 @@
+name: Close linked issues
+
+# GitHub는 기본 브랜치(main)에 머지될 때만 `Closes #번호`로 이슈를 닫는다.
+on:
+  pull_request:
+    types: [closed]
+    branches: [develop]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  close:
+    # dependabot 본문에는 다른 저장소의 `Fixes #번호`가 섞여 있다.
+    if: github.event.pull_request.merged == true && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close issues linked with closing keywords
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          numbers=$(grep -oiP '\b(close[sd]?|fix(es|ed)?|resolve[sd]?):?\s+#\K\d+' <<< "$BODY" | sort -nu || true)
+          for n in $numbers; do
+            # 번호가 PR이거나 이미 닫힌 이슈면 건너뛴다.
+            open=$(gh api "repos/$GH_REPO/issues/$n" --jq '.state == "open" and .pull_request == null')
+            if [ "$open" = "true" ]; then
+              gh issue close "$n" --reason completed --comment "PR #$PR 로 develop에 반영되어 닫습니다."
+            else
+              echo "Skip #$n (already closed or a pull request)"
+            fi
+          done
