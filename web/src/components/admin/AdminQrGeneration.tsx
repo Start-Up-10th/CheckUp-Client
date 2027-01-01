@@ -56,11 +56,10 @@ export function AdminQrGeneration({
   const sessionIdRef = useRef<string | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // ref로 즉시 취소: 언마운트 정리에서 React 스케줄러 전에 동기적으로 세트한다.
-  const cancelRef = useRef(false);
 
   useEffect(() => {
-    cancelRef.current = false;
+    // effect 지역 변수여야 방향을 바꾼 뒤 늦게 온 이전 요청이 취소된 채로 남는다(#417).
+    let cancelled = false;
 
     function clearHeartbeat() {
       if (heartbeatRef.current) {
@@ -73,7 +72,7 @@ export function AdminQrGeneration({
       clearHeartbeat();
       try {
         const data = await createQrSession(PURPOSE, direction);
-        if (cancelRef.current) {
+        if (cancelled) {
           closeQrSession(data.sessionId);
           return;
         }
@@ -89,10 +88,10 @@ export function AdminQrGeneration({
 
         heartbeatRef.current = setInterval(async () => {
           const id = sessionIdRef.current;
-          if (!id || cancelRef.current) return;
+          if (!id || cancelled) return;
           try {
             const hb = await heartbeatQrSession(id);
-            if (cancelRef.current) return;
+            if (cancelled) return;
             setRateLimited(false);
             setSession((prev) =>
               prev
@@ -105,7 +104,7 @@ export function AdminQrGeneration({
                 : null,
             );
           } catch (err) {
-            if (cancelRef.current) return;
+            if (cancelled) return;
             if (err instanceof AdminUnauthorizedError) {
               // 관리자 세션이 끊기면 만료된 QR을 남기지 않고 로그인으로 보낸다.
               clearHeartbeat();
@@ -126,7 +125,7 @@ export function AdminQrGeneration({
           }
         }, HEARTBEAT_INTERVAL_MS);
       } catch (err) {
-        if (cancelRef.current) return;
+        if (cancelled) return;
         if (err instanceof AdminUnauthorizedError) {
           redirectToAdminLogin();
         } else if (err instanceof RateLimitedError) {
@@ -145,11 +144,11 @@ export function AdminQrGeneration({
     startSession();
 
     const tickTimer = setInterval(() => {
-      if (!cancelRef.current) setNow(Date.now());
+      if (!cancelled) setNow(Date.now());
     }, 1000);
 
     return () => {
-      cancelRef.current = true;
+      cancelled = true;
       clearInterval(tickTimer);
       clearHeartbeat();
       if (retryRef.current) {
