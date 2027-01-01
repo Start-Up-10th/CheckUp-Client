@@ -464,3 +464,101 @@ describe("AdminVolunteerDuty", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("AdminVolunteerDuty 늦게 온 저장 응답 (#424)", () => {
+  /** 서버 응답을 `finish()`를 부를 때까지 미룬다. */
+  function delayed<A extends unknown[], R>(call: (...args: A) => Promise<R>) {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    return {
+      call: async (...args: A) => {
+        await gate;
+        return call(...args);
+      },
+      finish: () => act(async () => release()),
+    };
+  }
+
+  it("미이행 저장 응답은 그사이 연 다른 학생 창을 닫지 않는다", async () => {
+    const markMissed = delayed(mockGateway.markMissed);
+    mockGateway.markMissed = markMissed.call;
+    render(<AdminVolunteerDuty />);
+
+    fireEvent.click(screen.getByRole("button", { name: "김도현 봉사 미이행" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen
+        .getAllByRole("button", { name: /봉사 미이행$/ })
+        .filter((button) => !button.matches('[aria-label^="김도현"]'))[0],
+    );
+
+    await markMissed.finish();
+
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("김도현");
+    expect(countOf("2405")).toBe(4);
+  });
+
+  it("지난 기록 횟수 저장 응답은 그사이 다시 연 창을 닫지 않는다", async () => {
+    const record = {
+      id: 2405,
+      studentId: "2405",
+      name: "김도현",
+      roomNumber: 412,
+      status: "missed" as const,
+      adjusted: false,
+    };
+    const adjustMissed = delayed(async () => ({
+      ...record,
+      adjusted: true,
+      addedCount: 1,
+    }));
+    mockGateway.adjustMissed = adjustMissed.call;
+    mockGateway.history = {
+      ...mockGateway.history!,
+      day: async () => [record],
+    };
+    render(<AdminVolunteerDuty />);
+    await act(async () => {});
+    function openAdjust() {
+      fireEvent.click(
+        screen.getByRole("button", { name: "날짜 선택, 지금 2026.10.01" }),
+      );
+      const calendar = screen.getByRole("dialog", { name: "날짜 선택" });
+      fireEvent.click(within(calendar).getByRole("button", { name: /김도현/ }));
+      return screen.getByRole("dialog", { name: "김도현" });
+    }
+
+    const first = openAdjust();
+    fireEvent.click(within(first).getByRole("button", { name: /늘리기$/ }));
+    fireEvent.click(within(first).getByRole("button", { name: "저장" }));
+    fireEvent.click(within(first).getByRole("button", { name: "닫기" }));
+    openAdjust();
+
+    await adjustMissed.finish();
+
+    expect(screen.getByRole("dialog", { name: "김도현" })).toBeInTheDocument();
+  });
+});
+
+describe("AdminVolunteerDuty 늦게 온 저장 실패 (#424)", () => {
+  it("닫은 창의 실패 안내에는 이름을 붙인다", async () => {
+    let fail = () => {};
+    mockGateway.markMissed = () =>
+      new Promise((_resolve, reject) => {
+        fail = () => reject(new Error("network"));
+      });
+    render(<AdminVolunteerDuty />);
+    fireEvent.click(screen.getByRole("button", { name: "김도현 봉사 미이행" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    await act(async () => fail());
+
+    expect(
+      await screen.findByText(
+        "김도현: 처리에 실패했습니다. 다시 시도해 주세요.",
+      ),
+    ).toBeInTheDocument();
+  });
+});

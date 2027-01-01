@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render as renderPlain,
@@ -820,5 +821,102 @@ describe("AdminVolunteerRoster", () => {
         screen.getByRole("button", { name: "이력 엑셀 받기" }),
       ).toBeEnabled();
     });
+  });
+});
+
+describe("AdminVolunteerRoster 늦게 온 저장 응답 (#424)", () => {
+  it.each(["성공", "일부만 저장"])(
+    "%s해도 그사이 연 다른 학생 창은 그대로다",
+    async (outcome) => {
+      let finish = () => {};
+      const saveCount = vi.fn(
+        (student) =>
+          new Promise<typeof student>((resolve, reject) => {
+            const saved = { ...student, count: 4 };
+            finish = () =>
+              outcome === "성공"
+                ? resolve(saved)
+                : reject(
+                    new PartialSaveError(
+                      saved,
+                      saved,
+                      "consecutive",
+                      new Error("network"),
+                    ),
+                  );
+          }),
+      );
+      render(<AdminVolunteerRoster />, { saveCount });
+
+      fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+      fireEvent.click(screen.getByRole("button", { name: "봉사 횟수 늘리기" }));
+      fireEvent.click(screen.getByRole("button", { name: "저장" }));
+      fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+      fireEvent.click(screen.getByRole("button", { name: "이지후 학생 상세" }));
+
+      await act(async () => finish());
+
+      expect(
+        screen.getByRole("dialog", { name: "이지후" }),
+      ).toBeInTheDocument();
+      const row = screen.getByRole("group", { name: "김도현" });
+      expect(within(row).getByText("4회")).toBeInTheDocument();
+    },
+  );
+});
+
+describe("AdminVolunteerRoster 저장 중 (#424)", () => {
+  it("저장 중인 학생은 다시 열지 않고, 늦게 온 실패에는 이름을 붙인다", async () => {
+    let fail = () => {};
+    const saveCount = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error("network"));
+        }),
+    );
+    render(<AdminVolunteerRoster />, { saveCount });
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+    fireEvent.click(screen.getByRole("button", { name: "봉사 횟수 늘리기" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => fail());
+    expect(
+      await screen.findByText(
+        "김도현: 봉사 횟수 변경에 실패했습니다. 다시 시도해 주세요.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+    expect(screen.getByRole("dialog", { name: "김도현" })).toBeInTheDocument();
+  });
+});
+
+describe("AdminVolunteerRoster 저장 중 화면 이동 (#424)", () => {
+  it("다녀와도 막고, 저장이 끝나면 저장한 횟수로 연다", async () => {
+    let finish = () => {};
+    const saveCount = vi.fn(
+      (student) =>
+        new Promise<typeof student>((resolve) => {
+          finish = () => resolve({ ...student, count: 4 });
+        }),
+    );
+    const first = render(<AdminVolunteerRoster />, { saveCount });
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+    fireEvent.click(screen.getByRole("button", { name: "봉사 횟수 늘리기" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    first.unmount();
+    render(<AdminVolunteerRoster />, { saveCount });
+
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => finish());
+    fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "김도현" })).getByText("4회"),
+    ).toBeInTheDocument();
   });
 });

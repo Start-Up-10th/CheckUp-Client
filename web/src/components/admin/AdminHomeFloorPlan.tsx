@@ -29,6 +29,7 @@ import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { RateLimitedError, failureNotice } from "@/lib/rate-limit";
 import { RoomApiError } from "@/lib/admin/room-api";
 import { useRoomGateway } from "@/lib/admin/room-gateway";
+import { SAVING_MESSAGE } from "@/lib/admin/volunteer-action";
 
 const DEFAULT_FLOOR: Floor = 3;
 
@@ -42,6 +43,8 @@ const LOAD_FAILED_MESSAGE = "전개도를 불러오지 못했습니다.";
 const ROOM_LOAD_FAILED_MESSAGE = "호실 명단을 불러오지 못했습니다.";
 const SAVE_FAILED_MESSAGE = "전개도 변경에 실패했습니다. 다시 시도해 주세요.";
 const DAY_CHANGED_MESSAGE = "운영일이 바뀌어 호실 창을 닫았습니다.";
+const DAY_CHANGED_OUTING_MESSAGE =
+  "운영일이 바뀌어 외출 상태는 저장하지 않았습니다.";
 
 /** 호실 카드를 누르면 상세(읽기 전용) -> 수정(토글 편집) 2단계로 연다. */
 type DialogStage = "view" | "edit";
@@ -74,6 +77,15 @@ function putRooms(
   next[cacheKey(date, floor)] = rooms;
   return next;
 }
+
+/** 저장 응답을 기다리는 호실. 화면을 떠났다 돌아와도 막도록 컴포넌트 밖에 둔다. */
+const savingRooms = new Set<string>();
+
+/** 떠난 화면에서 보낸 저장이 끝난 것을 지금 화면에 알린다. 성공이면 현황에 넣을 함수를 함께 준다. */
+type RoomsUpdate = (
+  prev: Partial<Record<string, Room[]>>,
+) => Partial<Record<string, Room[]>>;
+const savedListeners = new Set<(update?: RoomsUpdate) => void>();
 
 /**
  * REQ-UI-001·002: 관리자 홈(전개도). 층 현황과 호실 명단은 서버(`RoomGateway`)에서 받는다. 호실 카드를 누르면 그 호실
@@ -108,9 +120,13 @@ export function AdminHomeFloorPlan() {
   const [dialogStage, setDialogStage] = useState<DialogStage>("view");
   // 호실 명단 요청이 겹칠 때 가장 최근 요청만 받아들이기 위한 번호.
   const roomRequest = useRef(0);
-  // 저장 요청이 끝나기 전의 중복 저장을 막는다.
-  const saving = useRef(false);
+  const mounted = useRef(true);
   const { showToast } = useToast();
+  // 지금 열린 창. 늦게 온 실패 안내에 어느 호실 것인지 붙일 때 본다.
+  const openDialog = useRef(dialogRoom);
+  useEffect(() => {
+    openDialog.current = dialogRoom;
+  }, [dialogRoom]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,13 +246,30 @@ export function AdminHomeFloorPlan() {
     showToast({ variant: "neutral", message: DAY_CHANGED_MESSAGE });
   }, [closeDialog, retryLoad, showToast]);
 
+  useEffect(() => {
+    // 저장 전에 받기 시작한 현황이 늦게 와 덮지 않게 다시 받는다.
+    function onSaved(update?: RoomsUpdate) {
+      if (update) setByFloor(update);
+      retryLoad();
+    }
+    mounted.current = true;
+    savedListeners.add(onSaved);
+    return () => {
+      mounted.current = false;
+      savedListeners.delete(onSaved);
+    };
+  }, [retryLoad]);
+
   const dialogDate = dialogRoom?.date;
+  const dialogNumber = dialogRoom?.number;
   useEffect(() => {
     // 지난 날짜를 골라 연 창은 조회 전용이라 그대로 둔다.
-    if (!dialogDate || picked) return;
+    if (!dialogNumber || !dialogDate || picked) return;
+    const number = dialogNumber;
+    const openedOn = dialogDate;
     function check() {
       // 저장 중에는 저장 쪽에서 처리하게 둔다. 안내가 겹치지 않는다.
-      if (!saving.current && operatingDayKey(new Date()) !== dialogDate)
+      if (!savingRooms.has(number) && operatingDayKey(new Date()) !== openedOn)
         expireDialog();
     }
     const timer = setInterval(check, 1_000);
@@ -245,7 +278,7 @@ export function AdminHomeFloorPlan() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [dialogDate, picked, expireDialog]);
+  }, [dialogNumber, dialogDate, picked, expireDialog]);
 
   if (displayFloor === null && !loadFailed) return <AdminFloorPlanSkeleton />;
 
@@ -260,6 +293,10 @@ export function AdminHomeFloorPlan() {
   }
 
   async function openRoomDetail(room: Room) {
+    if (savingRooms.has(room.number)) {
+      showToast({ variant: "neutral", message: SAVING_MESSAGE });
+      return;
+    }
     const request = (roomRequest.current += 1);
     // 층 명단으로 받은 학생이 있으면 다시 요청하지 않고, 누른 카드와 같은 날짜·내용으로 바로 연다.
     if (room.students) {
@@ -293,7 +330,7 @@ export function AdminHomeFloorPlan() {
   }
 
   async function handleSaveRoom(roomNumber: string, students: Student[]) {
-    if (!dialogRoom || saving.current) return;
+    if (!dialogRoom || savingRooms.has(roomNumber)) return;
     // 서버에는 출석 상태가 바뀐 학생만 보낸다.
     const before = (studentId: string) =>
       dialogRoom.students.find((item) => item.studentId === studentId);
@@ -336,14 +373,31 @@ export function AdminHomeFloorPlan() {
       expireDialog();
       return;
     }
-    saving.current = true;
+    // 응답을 기다리는 사이 다른 창을 열었으면 그 창은 닫지 않는다(#424).
+    const closeSavedDialog = () =>
+      setDialogRoom((current) => (current === dialogRoom ? null : current));
+    const label = () =>
+      openDialog.current === dialogRoom ? "" : `${roomNumber}호: `;
+    savingRooms.add(roomNumber);
+    const notifyIfLeft = (update?: RoomsUpdate) => {
+      if (!mounted.current) savedListeners.forEach((listen) => listen(update));
+    };
     try {
       if (changes.length > 0)
         await gateway.save(roomNumber, changes, openedDate);
       if (outingChanges.length > 0) {
         // 외출 저장 API는 `date`를 받지 않아 보내기 직전에 한 번 더 확인한다.
         if (dayChanged()) {
-          expireDialog();
+          const closed = openDialog.current !== dialogRoom;
+          closeSavedDialog();
+          retryLoad();
+          showToast({
+            variant: "neutral",
+            message: closed
+              ? `${roomNumber}호: ${DAY_CHANGED_OUTING_MESSAGE}`
+              : DAY_CHANGED_MESSAGE,
+          });
+          notifyIfLeft();
           return;
         }
         await gateway.saveOuting(roomNumber, outingChanges);
@@ -353,24 +407,26 @@ export function AdminHomeFloorPlan() {
         redirectToAdminLogin();
         return;
       }
-      showToast(failureNotice(error, SAVE_FAILED_MESSAGE));
+      const failure = failureNotice(error, SAVE_FAILED_MESSAGE);
+      showToast({ ...failure, message: label() + failure.message });
       // 서버의 호실 명단과 어긋났으면(호실 학생이 아님) 이 다이얼로그의 명단은 낡았으므로 닫고 현황을 다시 받는다.
       if (
         error instanceof RoomApiError &&
         error.code === "STUDENT_NOT_IN_ROOM"
       ) {
-        closeDialog();
+        closeSavedDialog();
         retryLoad();
       }
+      notifyIfLeft();
       return;
     } finally {
-      saving.current = false;
+      savingRooms.delete(roomNumber);
     }
     // 명단에 없는 학생이 있는 호실은 명단으로 셀 수 없어 인원을 두고 층 현황을 다시 받는다(#425).
     const counted = !dialogRoom.unlisted;
     const saved = (studentId: string) =>
       students.find((item) => item.studentId === studentId);
-    setByFloor((prev) => {
+    const applySaved: RoomsUpdate = (prev) => {
       if (!savedKey) return prev;
       const floorRooms = prev[savedKey];
       if (!floorRooms) return prev;
@@ -399,8 +455,10 @@ export function AdminHomeFloorPlan() {
             : room,
         ),
       };
-    });
-    closeDialog();
+    };
+    setByFloor(applySaved);
+    notifyIfLeft(applySaved);
+    closeSavedDialog();
     if (!counted) retryLoad();
     showToast({ variant: "success", message: "출석 상태를 저장했습니다." });
   }

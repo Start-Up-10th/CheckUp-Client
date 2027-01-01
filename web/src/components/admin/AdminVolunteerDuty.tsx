@@ -2,7 +2,7 @@
 
 import { ListRowsSkeleton } from "@/components/admin/ListRowsSkeleton";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminContentState } from "@/components/admin/AdminContentState";
 import {
   ToastLayer,
@@ -111,6 +111,11 @@ export function AdminVolunteerDuty({
     // 창을 연 날. 08:00을 넘겨 저장해도 고른 기록의 날짜로 보낸다.
     date: string;
   } | null>(null);
+  // 지금 열린 창. 늦게 온 실패 안내에 누구 것인지 붙일 때 본다.
+  const openDialog = useRef(dialog);
+  useEffect(() => {
+    openDialog.current = dialog;
+  }, [dialog]);
   const viewingPast = selectedKey !== todayKey;
   const [, selectedMonth, selectedDay] = selectedKey.split("-").map(Number);
   const pastLabel = `${String(selectedMonth).padStart(2, "0")}/${String(selectedDay).padStart(2, "0")}`;
@@ -206,6 +211,16 @@ export function AdminVolunteerDuty({
     if (student) setDialog({ student, kind: "adjust", date: selectedKey });
   }
 
+  /** 저장한 창이 이미 닫혔으면 실패 안내 앞에 이름을 붙인다. */
+  function showSaveFailure(saved: typeof dialog, failure: ToastMessage | null) {
+    if (!failure) return;
+    showToast(
+      openDialog.current === saved
+        ? failure
+        : { ...failure, message: `${saved?.student.name}: ${failure.message}` },
+    );
+  }
+
   /** 오늘 지정을 미이행으로 바꾸며 횟수와 사유를 서버에 한 번에 저장한다(`POST /duty/missed`). */
   function handleMissed(change: { count: number; reason: string }) {
     if (!dialog) return;
@@ -218,7 +233,7 @@ export function AdminVolunteerDuty({
           change.reason,
         );
         updateStudent(updated);
-        setDialog(null);
+        setDialog((current) => (current === dialog ? null : current));
         refreshRecords();
         showToast({
           variant: "success",
@@ -228,8 +243,7 @@ export function AdminVolunteerDuty({
               : MISSED_SUCCESS_MESSAGE,
         });
       } catch (error) {
-        const failure = failureToast(error, FAILURE_MESSAGE, reload);
-        if (failure) showToast(failure);
+        showSaveFailure(dialog, failureToast(error, FAILURE_MESSAGE, reload));
       }
     });
   }
@@ -258,12 +272,14 @@ export function AdminVolunteerDuty({
           count: Math.max(0, current.count + (record.addedCount ?? 0)),
         });
         reload();
-        setDialog(null);
+        setDialog((current) => (current === dialog ? null : current));
         refreshRecords();
         showToast({ variant: "success", message: COUNT_SUCCESS_MESSAGE });
       } catch (error) {
-        const failure = failureToast(error, COUNT_FAILURE_MESSAGE, reload);
-        if (failure) showToast(failure);
+        showSaveFailure(
+          dialog,
+          failureToast(error, COUNT_FAILURE_MESSAGE, reload),
+        );
       }
     });
   }
