@@ -21,7 +21,10 @@ import {
 } from "@/lib/admin/volunteer-action";
 import { useVolunteerGateway } from "@/lib/admin/volunteer-gateway";
 import { designatedToday, roomLabel } from "@/lib/admin/volunteer-roster";
-import { useVolunteerRoster } from "@/lib/admin/volunteer-roster-store";
+import {
+  getRoster,
+  useVolunteerRoster,
+} from "@/lib/admin/volunteer-roster-store";
 import type {
   DutyRecord,
   DutyRecordStatus,
@@ -94,7 +97,9 @@ export function AdminVolunteerDuty({
   const dayLabel = operatingDayLabel(new Date());
   const todayKey = operatingDayKey(new Date());
   const history = gateway.history;
-  const [selectedKey, setSelectedKey] = useState(todayKey);
+  // 고른 지난 날짜. 없으면 오늘 운영일을 따라가, 화면을 연 채 08:00을 넘기면 새 운영일로 바뀐다.
+  const [picked, setPicked] = useState<string | null>(null);
+  const selectedKey = picked ?? todayKey;
   const [dayRecords, setDayRecords] = useState<DayRecords | null>(null);
   const [historyAttempt, setHistoryAttempt] = useState(0);
   // 기록이 `SKELETON_DELAY_MS`를 넘겨도 오지 않아 스켈레톤을 보여야 하는 날.
@@ -103,6 +108,8 @@ export function AdminVolunteerDuty({
   const [dialog, setDialog] = useState<{
     student: RosterStudent;
     kind: "missed" | "adjust";
+    // 창을 연 날. 08:00을 넘겨 저장해도 고른 기록의 날짜로 보낸다.
+    date: string;
   } | null>(null);
   const viewingPast = selectedKey !== todayKey;
   const [, selectedMonth, selectedDay] = selectedKey.split("-").map(Number);
@@ -122,13 +129,29 @@ export function AdminVolunteerDuty({
         }
       })
       .catch(() => {
-        if (!cancelled) setDayRecords({ key: selectedKey, status: "error" });
+        if (cancelled) return;
+        // 이미 보이는 기록은 다시 받지 못해도 그대로 둔다.
+        setDayRecords((prev) =>
+          prev?.key === selectedKey && prev.status === "ready"
+            ? prev
+            : { key: selectedKey, status: "error" },
+        );
       });
     return () => {
       cancelled = true;
       clearTimeout(slowTimer);
     };
   }, [selectedKey, todayKey, history, historyAttempt]);
+
+  // 명단처럼 기록도 탭으로 돌아오면 다시 받는다.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible")
+        setHistoryAttempt((count) => count + 1);
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // 고른 날의 기록이 아직 오지 않았으면 null(받는 중)이다.
   const records: DayRecords | null =
@@ -170,7 +193,7 @@ export function AdminVolunteerDuty({
 
   function openMissed(studentId: string) {
     const student = roster.find((item) => item.studentId === studentId);
-    if (student) setDialog({ student, kind: "missed" });
+    if (student) setDialog({ student, kind: "missed", date: selectedKey });
   }
 
   /** 횟수를 이미 처리한 미이행은 추가된 횟수·사유만 읽기 전용으로 보이고, 아니면 횟수를 조정한다. */
@@ -180,7 +203,7 @@ export function AdminVolunteerDuty({
       return;
     }
     const student = roster.find((item) => item.studentId === record.studentId);
-    if (student) setDialog({ student, kind: "adjust" });
+    if (student) setDialog({ student, kind: "adjust", date: selectedKey });
   }
 
   /** 오늘 지정을 미이행으로 바꾸며 횟수와 사유를 서버에 한 번에 저장한다(`POST /duty/missed`). */
@@ -214,7 +237,7 @@ export function AdminVolunteerDuty({
   /** 지난 날짜의 미이행 학생에게 횟수·사유를 저장한다(`PATCH /duties/{date}/{id}/missed`). */
   function handleAdjust(change: { count: number; reason: string }) {
     if (!dialog) return;
-    const { student } = dialog;
+    const { student, date } = dialog;
     if (change.count === student.count) {
       setDialog(null);
       return;
@@ -222,15 +245,19 @@ export function AdminVolunteerDuty({
     return singleFlight(student.id, async () => {
       try {
         const record = await gateway.adjustMissed(
-          selectedKey,
+          date,
           student.id,
           change.count - student.count,
           change.reason,
         );
+        // 창을 연 뒤 명단이 갱신됐을 수 있어 지금 값에 더하고, 서버 값으로 다시 맞춘다.
+        const current =
+          getRoster().find((item) => item.id === student.id) ?? student;
         updateStudent({
-          ...student,
-          count: Math.max(0, student.count + (record.addedCount ?? 0)),
+          ...current,
+          count: Math.max(0, current.count + (record.addedCount ?? 0)),
         });
+        reload();
         setDialog(null);
         refreshRecords();
         showToast({ variant: "success", message: COUNT_SUCCESS_MESSAGE });
@@ -270,7 +297,7 @@ export function AdminVolunteerDuty({
           <DutyCalendar
             todayKey={todayKey}
             selectedKey={selectedKey}
-            onSelect={setSelectedKey}
+            onSelect={(key) => setPicked(key === todayKey ? null : key)}
             loadMonth={history?.month}
             missed={missedRecords}
             onPickMissed={openAdjust}
@@ -312,7 +339,7 @@ export function AdminVolunteerDuty({
           {viewingPast && (
             <button
               type="button"
-              onClick={() => setSelectedKey(todayKey)}
+              onClick={() => setPicked(null)}
               className="ml-auto -translate-y-2 shrink-0 rounded-[10px] bg-admin-ghost-bg px-3 py-1.5 text-xs font-bold leading-[14px] text-admin-ghost-text transition-colors hover:bg-admin-border"
             >
               오늘로 돌아가기

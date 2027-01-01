@@ -177,7 +177,11 @@ export function createMockVolunteerGateway(): VolunteerGateway {
       upsert(date, next);
       return next;
     },
-    list: async () => MOCK_VOLUNTEER_ROSTER,
+    // 실제 서버처럼, 다시 받아도 앞서 한 동작이 남아 있게 한다.
+    list: async () => {
+      const current = getRoster();
+      return current.length > 0 ? current : MOCK_VOLUNTEER_ROSTER;
+    },
     adjustCount: (id, delta) =>
       mutate(id, (students, studentId) =>
         adjustCount(students, studentId, delta, operatingDayLabel(new Date())),

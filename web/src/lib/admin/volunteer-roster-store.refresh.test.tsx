@@ -42,7 +42,7 @@ describe("조용한 새로고침과 동작 반영", () => {
 
     act(() => result.current.reload());
 
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(result.current.status).toBe("ready");
     expect(result.current.roster).toBe(MOCK_VOLUNTEER_ROSTER);
   });
@@ -83,13 +83,13 @@ describe("조용한 새로고침과 동작 반영", () => {
       wrapper: wrapperFor({ ...createMockVolunteerGateway(), list }),
     });
     act(() => result.current.reload());
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     act(() =>
       result.current.updateStudent({ ...MOCK_VOLUNTEER_ROSTER[0], count: 9 }),
     );
 
     act(() => result.current.reload());
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
 
     await waitFor(() =>
       expect(getRoster()[0].count).toBe(MOCK_VOLUNTEER_ROSTER[0].count),

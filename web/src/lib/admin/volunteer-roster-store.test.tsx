@@ -35,7 +35,7 @@ function wrapperFor(gateway: VolunteerGateway) {
 }
 
 describe("volunteer roster store", () => {
-  it("처음에는 비어 있고 쓰는 화면이 서버에서 한 번 받아 온다", async () => {
+  it("처음에는 비어 있고 쓰는 화면이 서버에서 받아 온다", async () => {
     const list = vi.fn().mockResolvedValue(MOCK_VOLUNTEER_ROSTER);
 
     const { result } = renderHook(() => useVolunteerRoster(), {
@@ -60,8 +60,60 @@ describe("volunteer roster store", () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it("이미 받은 명단은 다시 받지 않고, 한 화면이 바꾼 학생을 다른 화면도 본다", () => {
-    const list = vi.fn();
+  it("화면에 다시 들어오면 이전 명단을 보인 채 다시 받는다", async () => {
+    const next = [{ ...MOCK_VOLUNTEER_ROSTER[0], count: 9 }];
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce(MOCK_VOLUNTEER_ROSTER)
+      .mockResolvedValueOnce(next);
+    const wrapper = wrapperFor({ ...createMockVolunteerGateway(), list });
+    const first = renderHook(() => useVolunteerRoster(), { wrapper });
+    await waitFor(() => expect(first.result.current.status).toBe("ready"));
+    first.unmount();
+
+    const again = renderHook(() => useVolunteerRoster(), { wrapper });
+
+    expect(again.result.current.status).toBe("ready");
+    expect(again.result.current.roster).toBe(MOCK_VOLUNTEER_ROSTER);
+    await waitFor(() => expect(again.result.current.roster).toBe(next));
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("탭으로 돌아오면 다시 받고, 화면을 떠나면 받지 않는다", async () => {
+    const list = vi.fn().mockResolvedValue(MOCK_VOLUNTEER_ROSTER);
+    const { unmount } = renderHook(() => useVolunteerRoster(), {
+      wrapper: wrapperFor({ ...createMockVolunteerGateway(), list }),
+    });
+    await act(async () => {});
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+
+    unmount();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("08:00이 지나 운영일이 바뀌면 한 번 다시 받는다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-02T07:59:58+09:00"));
+    const list = vi.fn().mockResolvedValue(MOCK_VOLUNTEER_ROSTER);
+    renderHook(() => useVolunteerRoster(), {
+      wrapper: wrapperFor({ ...createMockVolunteerGateway(), list }),
+    });
+
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(list).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(list).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("한 화면이 바꾼 학생을 다른 화면도 본다", () => {
+    const list = vi.fn().mockReturnValue(new Promise(() => {}));
     const wrapper = wrapperFor({ ...createMockVolunteerGateway(), list });
     const changed = { ...MOCK_VOLUNTEER_ROSTER[0], count: 9 };
     act(() => setRoster(MOCK_VOLUNTEER_ROSTER));
@@ -72,7 +124,6 @@ describe("volunteer roster store", () => {
     first.unmount();
 
     expect(second.result.current.roster[0]).toBe(changed);
-    expect(list).not.toHaveBeenCalled();
   });
 
   it("조회에 실패하면 error이고 reload로 다시 받는다", async () => {
