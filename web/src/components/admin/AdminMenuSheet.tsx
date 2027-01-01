@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LogoutFailedMessage } from "@/components/LogoutFailedMessage";
 import { ADMIN_NAV_ITEMS, isAdminNavActive } from "@/lib/admin/nav-items";
 import { useModalDialog } from "@/lib/admin/use-modal-dialog";
 
@@ -42,6 +43,8 @@ type AdminMenuSheetProps = {
   pathname: string;
   onClose: () => void;
   onLogout: () => void;
+  logoutPending: boolean;
+  logoutFailed: boolean;
 };
 
 /**
@@ -52,6 +55,8 @@ export function AdminMenuSheet({
   pathname,
   onClose,
   onLogout,
+  logoutPending,
+  logoutFailed,
 }: AdminMenuSheetProps) {
   const panelRef = useModalDialog<HTMLDivElement>(onClose);
 
@@ -105,15 +110,14 @@ export function AdminMenuSheet({
 
         <button
           type="button"
-          onClick={() => {
-            onClose();
-            onLogout();
-          }}
-          className="flex items-center gap-3.5 rounded-xl px-3.5 py-[13px] text-left text-[15px] font-medium leading-[18px] text-admin-danger-text transition-colors hover:bg-admin-danger-bg"
+          onClick={onLogout}
+          disabled={logoutPending}
+          className="disabled:opacity-60 flex items-center gap-3.5 rounded-xl px-3.5 py-[13px] text-left text-[15px] font-medium leading-[18px] text-admin-danger-text transition-colors hover:bg-admin-danger-bg"
         >
           <MenuIcon src="/icons/menu/logout.svg" size={18} alignStart />
           로그아웃
         </button>
+        {logoutFailed && <LogoutFailedMessage />}
       </div>
     </div>
   );

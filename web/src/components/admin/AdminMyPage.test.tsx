@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/mypage",
+  useRouter: () => mocks.router,
+}));
 vi.mock("@/lib/student/face-enroll-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/student/face-enroll-api")>()),
   fetchFaceStatus: mocks.fetchFaceStatus,

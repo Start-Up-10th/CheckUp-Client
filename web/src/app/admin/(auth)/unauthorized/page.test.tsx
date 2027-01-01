@@ -3,7 +3,7 @@ import AdminUnauthorizedPage from "./page";
 
 const logout = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/admin/use-admin-logout", () => ({
-  useAdminLogout: () => logout,
+  useAdminLogout: () => ({ logout, pending: false, failed: false }),
 }));
 
 describe("관리자 권한 부족 화면", () => {
