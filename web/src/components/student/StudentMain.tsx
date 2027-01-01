@@ -19,6 +19,9 @@ import { StudentEmptyState } from "./StudentEmptyState";
 import { StudentShell } from "./StudentShell";
 import { RATE_LIMIT_MESSAGE, RateLimitedError } from "@/lib/rate-limit";
 
+/** 홈이 열려 있는 동안 호실 출석을 다시 받는 주기(출석 진행 여부와 같은 30초). */
+export const ROOM_ROSTER_REFRESH_MS = 30_000;
+
 export type MainLoadStatus = "ready" | "error";
 
 /**
@@ -33,7 +36,8 @@ export type MainLoadStatus = "ready" | "error";
  * 머리의 학번·이름·층과 카드의 층·호실은 공통 틀이 서버에서 받은 본인 정보(`/api/v1/auth/me`)다. 로그인하지
  * 않았으면 로그인 화면으로 보낸다. 같은 호실 학생 명단과 오늘 출석 여부는 본인 호실 번호로 서버에서 받는다
  * (`/api/v1/room/student`, 기숙사 입소 출석 — 사용자 결정 2026-10-04). 받기 전에는 인원 줄과 배치 그림 안을
- * 비워 두고, 받지 못하면 서버 오류 문구를 보인다. 호실이 배정되지 않았거나 학생이 아닌 계정은 Figma에 없어
+ * 비워 두고, 받지 못하면 서버 오류 문구와 `다시 시도`를 보인다.
+ * 명단은 30초마다, 화면에 돌아올 때도 다시 받는다. 호실이 배정되지 않았거나 학생이 아닌 계정은 Figma에 없어
  * 공통 빈 상태로 알린다.
  *
  * 머리 아래에는 지금 출석을 받는 중인지(`/api/v1/attendance/active`)를 보여 QR을 찍기 전에 알 수 있게 한다(#357, DEC-106).
@@ -67,28 +71,43 @@ function StudentMainContent({
   const profile = current.status === "ready" ? current.profile : null;
   const roomNumber = profile?.roomNumber ?? null;
   const [roster, setRoster] = useState<RosterState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (roomNumber === null) return;
     let cancelled = false;
-    fetchMyRoomMates(roomNumber)
-      .then((mates) => {
-        if (!cancelled) setRoster({ status: "ready", mates });
-      })
-      .catch((reason: unknown) => {
-        if (cancelled) return;
-        if (reason instanceof RoomLoginRequiredError) router.replace("/login");
-        else {
-          setRoster({
-            status: "error",
-            rateLimited: reason instanceof RateLimitedError,
-          });
-        }
-      });
+    // 늦게 온 이전 응답이 새 응답을 덮지 않게 가장 최근 요청만 받는다.
+    let latest = 0;
+    function refresh() {
+      if (roomNumber === null || document.visibilityState !== "visible") return;
+      const request = ++latest;
+      fetchMyRoomMates(roomNumber)
+        .then((mates) => {
+          if (!cancelled && request === latest) {
+            setRoster({ status: "ready", mates });
+          }
+        })
+        .catch((reason: unknown) => {
+          if (cancelled || request !== latest) return;
+          if (reason instanceof RoomLoginRequiredError) {
+            router.replace("/login");
+          } else {
+            setRoster({
+              status: "error",
+              rateLimited: reason instanceof RateLimitedError,
+            });
+          }
+        });
+    }
+    refresh();
+    const timer = setInterval(refresh, ROOM_ROSTER_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [roomNumber, router]);
+  }, [roomNumber, router, attempt]);
 
   useEffect(() => {
     if (current.status === "unauthenticated") router.replace("/login");
@@ -110,6 +129,11 @@ function StudentMainContent({
       cancelled = true;
     };
   }, [isStudent, router]);
+
+  const retry =
+    roster.status === "error"
+      ? { label: "다시 시도", onClick: () => setAttempt((n) => n + 1) }
+      : undefined;
 
   const showError =
     initialStatus === "error" ||
@@ -151,10 +175,15 @@ function StudentMainContent({
           !showError
             ? null
             : roster.status === "error" && roster.rateLimited
-              ? { variant: "neutral", message: RATE_LIMIT_MESSAGE }
+              ? {
+                  variant: "neutral",
+                  message: RATE_LIMIT_MESSAGE,
+                  action: retry,
+                }
               : {
                   variant: "error",
                   message: "서버와 연결이 원활하지 않습니다.",
+                  action: retry,
                 }
         }
       />

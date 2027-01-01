@@ -1,11 +1,12 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { StudentMain } from "./StudentMain";
+import { ROOM_ROSTER_REFRESH_MS, StudentMain } from "./StudentMain";
 import { StudentMyPage } from "./StudentMyPage";
 
 const { replace, push } = vi.hoisted(() => ({
@@ -62,11 +63,12 @@ const NOT_ACTIVE = { dormitory: false, studyRoom: false };
 function mockMe(
   status: number,
   body?: unknown,
-  roster: Reply | "pending" = { status: 200, body: ROSTER },
+  roster: Reply | Reply[] | "pending" = { status: 200, body: ROSTER },
   face: Reply = { status: 200, body: FACE_ENROLLED },
   active: Reply[] = [{ status: 200, body: NOT_ACTIVE }],
 ) {
   const activeQueue = [...active];
+  const rosterQueue = roster === "pending" ? [] : [roster].flat();
   const fetchMock = vi.fn(async (...[url]: [string, RequestInit?]) => {
     if (url === "/api/v1/auth/me") return toResponse({ status, body });
     if (url === "/api/v1/face/me") return toResponse(face);
@@ -78,7 +80,9 @@ function mockMe(
     if (url.startsWith("/api/v1/room/student")) {
       return roster === "pending"
         ? new Promise<Response>(() => {})
-        : toResponse(roster);
+        : toResponse(
+            rosterQueue.length > 1 ? rosterQueue.shift()! : rosterQueue[0],
+          );
     }
     return new Response(JSON.stringify({ hasUnread: false }));
   });
@@ -279,6 +283,62 @@ describe("StudentMain 출석 진행 여부(#357)", () => {
       "/api/v1/attendance/active",
       expect.anything(),
     );
+  });
+});
+
+describe("StudentMain 호실 출석 다시 조회(#422)", () => {
+  const ALL_PRESENT = ROSTER.map((mate) => ({ ...mate, attended: true }));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("화면으로 돌아오면 다시 받아 바뀐 출석을 보인다", async () => {
+    mockMe(200, me(), [
+      { status: 200, body: ROSTER },
+      { status: 200, body: ALL_PRESENT },
+    ]);
+    render(<StudentMain />);
+    expect(await screen.findByText("2인실 · 1명 출석")).toBeInTheDocument();
+
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(await screen.findByText("2인실 · 2명 출석")).toBeInTheDocument();
+  });
+
+  it("화면을 켜 두면 30초 뒤 다시 받는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockMe(200, me(), [
+      { status: 200, body: ROSTER },
+      { status: 200, body: ALL_PRESENT },
+    ]);
+    render(<StudentMain />);
+    expect(await screen.findByText("2인실 · 1명 출석")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(ROOM_ROSTER_REFRESH_MS));
+
+    expect(await screen.findByText("2인실 · 2명 출석")).toBeInTheDocument();
+  });
+
+  it("다시 조회에 실패하면 이전 출석 상태를 남기지 않는다", async () => {
+    mockMe(200, me(), [{ status: 200, body: ROSTER }, { status: 500 }]);
+    render(<StudentMain />);
+    expect(await screen.findByText("2인실 · 1명 출석")).toBeInTheDocument();
+
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await waitFor(() =>
+      expect(screen.queryByText("2인실 · 1명 출석")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("조회에 실패하면 다시 시도를 눌러 다시 받는다", async () => {
+    mockMe(200, me(), [{ status: 500 }, { status: 200, body: ROSTER }]);
+    render(<StudentMain />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+
+    expect(await screen.findByText("2인실 · 1명 출석")).toBeInTheDocument();
   });
 });
 
