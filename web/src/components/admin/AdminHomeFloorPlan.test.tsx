@@ -268,6 +268,25 @@ describe("AdminHomeFloorPlan 층 현황", () => {
     expect(gateway.floor).toHaveBeenCalledTimes(2);
   });
 
+  it("다른 층 조회에 실패하면 이전 층 합계 대신 `–`를 보인다", async () => {
+    const gateway = createMockRoomGateway();
+    gateway.floor = async (floor) => {
+      if (floor === 4) throw new Error("fail");
+      return [{ number: "301", assigned: 4, present: 3, outing: 2 }];
+    };
+    renderWith(gateway);
+    expect(await screen.findByText("외출 2명")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "4층" }));
+
+    expect(
+      await screen.findByRole("button", { name: "다시 시도" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("–")).toHaveLength(2);
+    expect(screen.queryByText("외출 2명")).not.toBeInTheDocument();
+    expect(screen.getByText("4층 전개도")).toBeInTheDocument();
+  });
+
   it("조회가 429로 막히면 잠시 후 다시 시도 안내를 보이고 다시 시도하면 받아 온다", async () => {
     const gateway = createMockRoomGateway();
     const ok = gateway.floor;

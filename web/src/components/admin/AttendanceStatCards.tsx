@@ -1,5 +1,5 @@
 type AttendanceStatCardsProps = {
-  /** 층을 바꾸는 동안에는 이전 층 숫자를 쓰지 않고 `–`를 넘긴다. */
+  /** 층을 바꾸는 동안이나 조회에 실패해 보여 줄 현황이 없으면 `–`를 넘긴다. */
   present: number | string;
   absent: number | string;
   /** 출석 인원 중 지금 외출 중인 인원(#413). 0이거나 `–`가 아니면 출석 카드에 `외출 N명`을 더한다. */
