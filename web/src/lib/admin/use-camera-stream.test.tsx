@@ -87,6 +87,44 @@ describe("useCameraStream", () => {
     expect(result.current.status).toBe("granted");
   });
 
+  it("끊긴 뒤 다시 시도하면 이전 트랙을 끄고 카메라를 새로 연다", async () => {
+    const first = new FakeTrack();
+    stubCamera(first);
+    const { result } = renderHook(() => useCameraStream());
+    await act(async () => {});
+    act(() => {
+      first.readyState = "ended";
+      first.dispatchEvent(new Event("ended"));
+    });
+    expect(result.current.status).toBe("error");
+
+    stubCamera(new FakeTrack());
+    await act(async () => result.current.retry());
+
+    expect(first.stop).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("granted");
+  });
+
+  it("권한이 거부되면 알리고 다시 시도해 허용되면 푼다", async () => {
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia: vi
+          .fn()
+          .mockRejectedValue(new DOMException("", "NotAllowedError")),
+      },
+    });
+    const { result } = renderHook(() => useCameraStream());
+    await act(async () => {});
+    expect(result.current.denied).toBe(true);
+
+    stubCamera(new FakeTrack());
+    await act(async () => result.current.retry());
+
+    expect(result.current.denied).toBe(false);
+    expect(result.current.status).toBe("granted");
+  });
+
   it("화면을 떠나면 카메라를 끈다", async () => {
     const track = new FakeTrack();
     stubCamera(track);

@@ -80,7 +80,13 @@ function FaceRecognitionView({
   direction,
   onDirectionChange,
 }: FaceRecognitionViewProps) {
-  const { videoRef, status, mirrored } = useCameraStream();
+  const {
+    videoRef,
+    status,
+    mirrored,
+    denied,
+    retry: retryCamera,
+  } = useCameraStream();
   const recognition = useFaceRecognition({
     videoRef,
     cameraReady: status === "granted",
@@ -133,6 +139,8 @@ function FaceRecognitionView({
             videoRef={videoRef}
             status={status}
             mirrored={mirrored}
+            denied={denied}
+            onRetry={retryCamera}
           />
         </div>
         <RecentRecognitions entries={recognition.recent} />
