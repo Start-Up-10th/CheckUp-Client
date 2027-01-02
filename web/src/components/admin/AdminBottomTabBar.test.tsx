@@ -35,3 +35,16 @@ describe("AdminBottomTabBar 로그아웃 실패(#420)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("AdminBottomTabBar 메뉴 시트(#432)", () => {
+  it("메뉴를 연 채 다른 주소로 갔다가 돌아와도 다시 열리지 않는다", () => {
+    const { rerender } = render(<AdminBottomTabBar activePath="/admin" />);
+    fireEvent.click(screen.getByRole("button", { name: "메뉴" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    rerender(<AdminBottomTabBar activePath="/admin/qr" />);
+    rerender(<AdminBottomTabBar activePath="/admin" />);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

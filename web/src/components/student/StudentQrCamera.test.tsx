@@ -61,4 +61,18 @@ describe("StudentQrCamera", () => {
       expect.objectContaining({ enabled: true }),
     );
   });
+
+  it("켠 카메라를 두고 노트북 폭이 되면 전환 버튼을 숨긴다", () => {
+    mocks.useQrScanner.mockReturnValue({
+      videoRef: { current: null },
+      status: "scanning",
+      canSwitch: true,
+      mirrored: false,
+      switchCamera: vi.fn(),
+    });
+    setViewport(true);
+    render(<StudentQrCamera />);
+
+    expect(screen.queryByRole("button", { name: /카메라 전환/ })).toBeNull();
+  });
 });

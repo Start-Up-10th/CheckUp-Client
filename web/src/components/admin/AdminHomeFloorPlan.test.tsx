@@ -592,6 +592,70 @@ describe("AdminHomeFloorPlan 현황 자동 갱신", () => {
     expect(screen.getByText("2/4명")).toBeInTheDocument();
   });
 
+  it("저장 전에 출발한 갱신 응답이 늦게 와도 저장한 값을 되돌리지 않는다(#432)", async () => {
+    const gateway = createMockRoomGateway();
+    const floor = gateway.floor;
+    const stale = await floor(3);
+    let hold = false;
+    let respond = () => {};
+    gateway.floor = (floorNumber, date) =>
+      hold
+        ? new Promise((resolve) => (respond = () => resolve(stale)))
+        : floor(floorNumber, date);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderWith(gateway);
+    const room = await screen.findByRole("button", { name: /^302/ });
+    const before = room.textContent;
+
+    hold = true;
+    await advance(30_000);
+    fireEvent.click(room);
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await screen.findByText("출석 상태를 저장했습니다.");
+    const saved = screen.getByRole("button", { name: /^302/ }).textContent;
+    expect(saved).not.toBe(before);
+
+    await act(async () => respond());
+
+    expect(screen.getByRole("button", { name: /^302/ }).textContent).toBe(
+      saved,
+    );
+  });
+
+  it("층을 다시 눌러 출발한 조회가 저장보다 늦게 와도 저장한 값을 되돌리지 않는다(#432)", async () => {
+    const gateway = createMockRoomGateway();
+    const floor = gateway.floor;
+    const stale = await floor(3);
+    let hold = false;
+    let respond = () => {};
+    gateway.floor = (floorNumber, date) => {
+      if (!hold) return floor(floorNumber, date);
+      hold = false;
+      return new Promise((resolve) => (respond = () => resolve(stale)));
+    };
+    renderWith(gateway);
+    await screen.findByRole("button", { name: /^302/ });
+    fireEvent.click(screen.getByRole("button", { name: "4층" }));
+    await screen.findByText("4층 전개도");
+
+    hold = true;
+    fireEvent.click(screen.getByRole("button", { name: "3층" }));
+    fireEvent.click(screen.getByRole("button", { name: /^302/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "수정" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "미출석" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await screen.findByText("출석 상태를 저장했습니다.");
+    const saved = screen.getByRole("button", { name: /^302/ }).textContent;
+
+    await act(async () => respond());
+
+    expect(screen.getByRole("button", { name: /^302/ }).textContent).toBe(
+      saved,
+    );
+  });
+
   it("갱신이 실패하면 이전 값을 두고 안내 없이 다음 주기에 다시 받는다", async () => {
     const { gateway, state } = gatewayWithCount();
     vi.useFakeTimers({ shouldAdvanceTime: true });

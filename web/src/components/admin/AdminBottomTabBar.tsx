@@ -40,8 +40,9 @@ export function AdminBottomTabBar({ activePath }: { activePath?: string }) {
   const currentPath = usePathname();
   const pathname = activePath ?? currentPath;
   const { logout, pending, failed, reset } = useAdminLogout();
-  // 시트를 연 주소를 기억한다. 주소가 바뀌면(뒤로 가기 등) 자동으로 닫힌 것으로 본다.
+  // 시트를 연 주소를 기억한다. 주소가 바뀌면(뒤로 가기 등) 닫고, 그 주소로 돌아와도 다시 열지 않는다.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
+  if (openedAt !== null && openedAt !== pathname) setOpenedAt(null);
   // 요청 중에 시트를 닫았어도 실패하면 다시 열어 알린다.
   const menuOpen = openedAt === pathname || failed;
   const homeActive = isAdminNavActive(pathname, "/admin");

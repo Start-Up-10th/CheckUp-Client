@@ -139,3 +139,28 @@ describe("collectVolunteerHistory", () => {
     ).rejects.toThrow("boom");
   });
 });
+
+describe("collectVolunteerHistory 실패(#432)", () => {
+  it("더 요청하지 않고, 나간 요청이 끝난 뒤에 오류를 던진다", async () => {
+    const roster = Array.from({ length: 20 }, (_, i) => student({ id: i }));
+    const waiting: (() => void)[] = [];
+    const list = vi.fn((s: RosterStudent) =>
+      s.id === 0
+        ? Promise.reject(new Error("boom"))
+        : new Promise<VolunteerAdjustment[]>((resolve) =>
+            waiting.push(() => resolve([])),
+          ),
+    );
+    let settled = false;
+    const result = collectVolunteerHistory(roster, { list }).finally(
+      () => (settled = true),
+    );
+    result.catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+
+    waiting.forEach((finish) => finish());
+    await expect(result).rejects.toThrow("boom");
+    expect(list).toHaveBeenCalledTimes(6);
+  });
+});

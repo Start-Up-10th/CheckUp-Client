@@ -170,13 +170,16 @@ export function StudentFaceCapture({
     };
   }, [status, phase, stream, markLost]);
 
+  // 화면을 벗어난 뒤 온 등록 응답으로는 화면을 옮기지 않는다.
+  const mounted = useRef(true);
   // 화면을 벗어나면 보내지 않은 촬영본을 버린다.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       videoBlobRef.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const discardVideo = () => {
     videoBlobRef.current = null;
@@ -198,6 +201,7 @@ export function StudentFaceCapture({
     setFailure(null);
     enrollFace(video)
       .then((result) => {
+        if (!mounted.current) return;
         if (result === "alreadyRegistered" && mode === "reset") {
           // 다시 등록이 409로 거절됐다(경합 등). 홈으로 보내지 않고 안내한다.
           setFailure("resetUnavailable");
@@ -212,6 +216,7 @@ export function StudentFaceCapture({
         }
       })
       .catch((reason: unknown) => {
+        if (!mounted.current) return;
         if (reason instanceof FaceLoginRequiredError) {
           router.replace("/login");
           return;
