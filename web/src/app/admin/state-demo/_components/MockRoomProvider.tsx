@@ -26,9 +26,9 @@ function withDelay(gateway: RoomGateway): RoomGateway {
       await wait();
       return gateway.save(roomNumber, changes, date);
     },
-    saveOuting: async (roomNumber, changes) => {
+    saveOuting: async (roomNumber, changes, date) => {
       await wait();
-      return gateway.saveOuting(roomNumber, changes);
+      return gateway.saveOuting(roomNumber, changes, date);
     },
   };
 }
