@@ -2,7 +2,7 @@
  * `POST /api/v1/qr/attendance` 결과 종류(REQ-ATT-004/005). 판정은 모두 서버가 한다.
  * - approved: 승인 / duplicate: 이미 출석 / expired: 만료 토큰 / closed: 관리자 인증 화면이 닫힘
  * - invalid: 우리 서비스 QR이 아니거나 읽을 수 없는 값(Figma 노트북 state message 345:43)
- * - returned: 외출 중이던 학생이 들어옴 QR로 복귀 / out: 나감 QR로 외출 / notAttended: 나감 QR인데 오늘 출석 전(#413)
+ * - returned: 외출 중이던 학생이 입소 QR로 복귀 / out: 외출 QR로 외출 / notAttended: 외출 QR인데 오늘 출석 전(#413)
  */
 export type QrAttendanceResult =
   | "approved"

@@ -291,8 +291,8 @@ describe("AdminQrGeneration 용도", () => {
   });
 });
 
-describe("AdminQrGeneration 들어옴·나감 (#413)", () => {
-  it("처음에는 들어옴 QR이고 나감을 누르면 이 세션을 닫고 나감 QR을 새로 발급한다", async () => {
+describe("AdminQrGeneration 입소·외출 (#413)", () => {
+  it("처음에는 입소 QR이고 외출을 누르면 이 세션을 닫고 외출 QR을 새로 발급한다", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(json(201, SESSION))
@@ -301,12 +301,12 @@ describe("AdminQrGeneration 들어옴·나감 (#413)", () => {
 
     render(<AdminQrGeneration />);
     await screen.findByText("남은 유효 시간");
-    expect(screen.getByRole("button", { name: "들어옴" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "입소" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    fireEvent.click(screen.getByRole("button", { name: "외출" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
@@ -316,14 +316,12 @@ describe("AdminQrGeneration 들어옴·나감 (#413)", () => {
     expect(navigator.sendBeacon).toHaveBeenCalledWith(
       `/api/v1/qr/${SESSION.sessionId}/close`,
     );
-    expect(
-      screen.getByText(/출석한 학생을 외출 중으로 바꿔요/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("잠깐 나가는 학생이 찍어요")).toBeInTheDocument();
   });
 });
 
 describe("AdminQrGeneration 늦게 온 응답 (#417)", () => {
-  it("나감으로 바꾼 뒤 온 들어옴 세션은 화면에 쓰지 않고 종료한다", async () => {
+  it("외출로 바꾼 뒤 온 입소 세션은 화면에 쓰지 않고 종료한다", async () => {
     let resolveEntry!: (response: Response) => void;
     const fetchMock = vi
       .fn()
@@ -336,7 +334,7 @@ describe("AdminQrGeneration 늦게 온 응답 (#417)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { unmount } = render(<AdminQrGeneration />);
-    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    fireEvent.click(screen.getByRole("button", { name: "외출" }));
     await screen.findByText("남은 유효 시간");
 
     await act(async () => {
@@ -373,7 +371,7 @@ describe("AdminQrGeneration 방향 전환과 429 안내 (#417)", () => {
     });
     expect(screen.getByText("잠시 후 다시 시도해 주세요.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "나감" }));
+    fireEvent.click(screen.getByRole("button", { name: "외출" }));
     // 토스트는 사라지는 애니메이션(200ms) 동안 마지막 메시지를 그린다.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);

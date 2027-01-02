@@ -65,7 +65,7 @@ type Options = {
   purpose: Purpose;
   /** 이 카메라가 맡은 층. 바뀌면 세션을 새로 만든다(카메라는 그대로, DEC-100). */
   floor: Floor;
-  /** 들어옴(출석·복귀) 또는 나감(외출 체크) 카메라. 바뀌면 세션을 새로 만든다(#413). 없으면 들어옴이다. */
+  /** 입소(출석·복귀) 또는 외출(외출 체크) 카메라. 바뀌면 세션을 새로 만든다(#413). 없으면 입소다. */
   direction?: Direction;
   /** 프레임을 뜨는 함수. 기본은 video를 가로 640px JPEG로 뜬다. 테스트가 바꾸며, 바뀌면 세션을 새로 만드니 안정된 함수를 넘긴다. */
   capture?: (video: HTMLVideoElement) => Promise<Blob | null>;

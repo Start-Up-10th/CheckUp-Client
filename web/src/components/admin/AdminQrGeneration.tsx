@@ -39,8 +39,8 @@ type ActiveSession = {
  *
  * serverTimeOffset으로 브라우저 시계 오차를 보정해 tokenExpiresAt 기준 카운트다운을 계산한다.
  * 페이지 이탈 시 sendBeacon으로 해당 세션만 종료한다(다른 탭·관리자 세션 영향 없음).
- * #413: 제목 아래 `들어옴 / 나감` 전환을 바꾸면 이 페이지의 세션을 닫고 그 방향의 새 QR을 발급한다.
- * 나감 QR은 학생을 출석시키지 않고 외출 중으로만 바꾼다.
+ * #413: 제목 아래 `입소 / 외출` 전환을 바꾸면 이 페이지의 세션을 닫고 그 방향의 새 QR을 발급한다.
+ * 외출 QR은 학생을 출석시키지 않고 외출 중으로만 바꾼다.
  */
 export function AdminQrGeneration({
   initialDirection = "entry",

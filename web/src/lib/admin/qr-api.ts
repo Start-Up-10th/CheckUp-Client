@@ -61,7 +61,7 @@ export class AdminUnauthorizedError extends Error {
 
 /**
  * REQ-ATT-003: 페이지 진입 시 새 QR 세션 발급. 401이면 AdminUnauthorizedError.
- * `direction`이 나감이면 학생을 출석시키지 않고 외출 중으로만 바꾸는 QR이다(#413).
+ * `direction`이 외출이면 학생을 출석시키지 않고 외출 중으로만 바꾸는 QR이다(#413).
  */
 export async function createQrSession(
   purpose: Purpose,

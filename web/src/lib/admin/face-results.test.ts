@@ -252,7 +252,7 @@ describe("newEntries·addRecent", () => {
 });
 
 describe("applyFrame 외출·복귀 (#413)", () => {
-  it("나감 카메라의 외출·이미 외출·출석 전과 들어옴 카메라의 복귀를 각각 한 번만 알린다", () => {
+  it("외출 카메라의 외출·이미 외출·출석 전과 입소 카메라의 복귀를 각각 한 번만 알린다", () => {
     const outcome = applyFrame(
       INITIAL_RECOGNITION,
       [

@@ -12,7 +12,7 @@ export type RecognitionStatus = "KNOWN" | "UNKNOWN" | "NOT_ATTEMPTED";
 
 /**
  * 서버가 KNOWN 얼굴에 출석을 기록한 결과. 웹은 출석을 직접 기록하지 않는다.
- * 들어옴 카메라는 RECORDED·RETURNED(외출 중 학생 복귀)·DUPLICATE, 나감 카메라는 OUT·ALREADY_OUT·NOT_ATTENDED를 준다(#413).
+ * 입소 카메라는 RECORDED·RETURNED(외출 중 학생 복귀)·DUPLICATE, 외출 카메라는 OUT·ALREADY_OUT·NOT_ATTENDED를 준다(#413).
  */
 export type RecognitionAttendance =
   | "RECORDED"
@@ -130,7 +130,7 @@ async function failFrom(res: Response): Promise<never> {
 
 /**
  * REQ-FACE-004: 카메라 페이지마다(층을 바꿀 때도) 새 세션을 만든다. 서버는 `floor` 층 학생만 비교 후보로 쓴다(DEC-100).
- * 층이 3·4·5가 아니면 서버가 400 `INVALID_FLOOR`를 준다. 나감 카메라는 출석을 만들지 않고 외출만 체크한다(#413).
+ * 층이 3·4·5가 아니면 서버가 400 `INVALID_FLOOR`를 준다. 외출 카메라는 출석을 만들지 않고 외출만 체크한다(#413).
  */
 export async function createFaceSession(
   purpose: Purpose,

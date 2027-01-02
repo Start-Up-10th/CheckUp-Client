@@ -108,6 +108,42 @@ describe("AdminFaceRecognition", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it.each([
+    ["entry", "RECORDED", null],
+    [
+      "entry",
+      "DUPLICATE",
+      "이미 입소했어요. 나가는 길이면 외출에서 찍어 주세요",
+    ],
+    ["exit", "OUT", null],
+    [
+      "exit",
+      "ALREADY_OUT",
+      "이미 외출 중이에요. 돌아온 길이면 입소에서 찍어 주세요",
+    ],
+    ["exit", "NOT_ATTENDED", "아직 입소 전이에요. 입소에서 찍어 주세요"],
+  ] as const)(
+    "%s 화면의 %s 줄에 맞는 안내를 보인다",
+    async (direction, attendance, guide) => {
+      const gateway = createMockFaceGateway([[]]);
+      vi.spyOn(gateway, "sendFrame").mockResolvedValue({
+        frameId: "f",
+        faces: [{ ...known(), attendance }],
+      });
+      renderWith(
+        gateway,
+        <AdminFaceRecognition initialFloor={3} initialDirection={direction} />,
+      );
+      await tick();
+
+      const row = within(
+        screen.getByRole("region", { name: "최근 인식" }),
+      ).getByRole("listitem");
+      if (guide) expect(row).toHaveTextContent(guide);
+      else expect(row).not.toHaveTextContent("찍어 주세요");
+    },
+  );
+
   it("서버가 429로 막으면 잠시 후 다시 시도 안내를 보이고 풀리면 사라진다", async () => {
     const gateway = createMockFaceGateway([[]]);
     vi.spyOn(gateway, "sendFrame")
@@ -174,7 +210,7 @@ describe("AdminFaceRecognition", () => {
     await tick();
 
     expect(screen.getByRole("listitem")).toHaveTextContent(
-      /^2405 김도현\d\d:\d\d · 이미 처리$/,
+      /^2405 김도현이미 입소했어요. 나가는 길이면 외출에서 찍어 주세요\d\d:\d\d · 이미 처리$/,
     );
   });
 
