@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { redirectToAdminLogin } from "@/lib/admin/admin-session";
+import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import type { DutyRecord } from "@/lib/admin/volunteer-types";
 import { roomLabel } from "@/lib/admin/volunteer-roster";
 
@@ -24,8 +26,14 @@ type DutyCalendarProps = DutyCalendarBase &
         missed: DutyRecord[] | null;
         /** 미이행 학생을 눌렀을 때. 호출한 쪽이 조정 다이얼로그를 연다. */
         onPickMissed: (record: DutyRecord) => void;
+        /** 고른 날의 기록을 받지 못했을 때만 준다. */
+        onRetryMissed?: () => void;
       }
-    | { missed?: undefined; onPickMissed?: undefined }
+    | {
+        missed?: undefined;
+        onPickMissed?: undefined;
+        onRetryMissed?: undefined;
+      }
   );
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -37,6 +45,30 @@ function dayKey(year: number, month: number, day: number): string {
 function parseKey(key: string): { y: number; m: number; d: number } {
   const [y, m, d] = key.split("-").map(Number);
   return { y, m, d };
+}
+
+function LoadFailed({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-center justify-between gap-2 text-[11px] text-admin-danger-text xl:text-xs"
+    >
+      <span>{message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="shrink-0 rounded-lg bg-admin-ghost-bg px-2.5 py-1 font-bold text-admin-ghost-text transition-colors hover:bg-admin-border"
+      >
+        다시 시도
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -52,6 +84,7 @@ export function DutyCalendar({
   loadMonth,
   missed,
   onPickMissed,
+  onRetryMissed,
 }: DutyCalendarProps) {
   const today = parseKey(todayKey);
   const selected = parseKey(selectedKey);
@@ -59,21 +92,32 @@ export function DutyCalendar({
   const [view, setView] = useState({ y: selected.y, m: selected.m });
   const [picking, setPicking] = useState(false);
   const [marks, setMarks] = useState<Record<string, number>>({});
+  const [attempt, setAttempt] = useState(0);
+  const [failedLoad, setFailedLoad] = useState<string | null>(null);
+  const loadKey = `${view.y}-${view.m}-${attempt}`;
 
   useEffect(() => {
     if (!open || !loadMonth) return;
     let cancelled = false;
     loadMonth(view.y, view.m)
       .then((next) => {
-        if (!cancelled) setMarks(next);
+        if (cancelled) return;
+        setMarks(next);
+        setFailedLoad(null);
       })
-      .catch(() => {
-        if (!cancelled) setMarks({});
+      .catch((error) => {
+        if (cancelled) return;
+        if (error instanceof AdminUnauthorizedError) {
+          redirectToAdminLogin();
+          return;
+        }
+        setMarks({});
+        setFailedLoad(`${view.y}-${view.m}-${attempt}`);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, view, loadMonth]);
+  }, [open, view, loadMonth, attempt]);
 
   useEffect(() => {
     if (!open) return;
@@ -252,6 +296,14 @@ export function DutyCalendar({
                     );
                   })}
                 </div>
+                {failedLoad === loadKey && (
+                  <div className="pt-3">
+                    <LoadFailed
+                      message="미이행 표시를 불러오지 못했습니다."
+                      onRetry={() => setAttempt((count) => count + 1)}
+                    />
+                  </div>
+                )}
                 {onPickMissed && (
                   <p className="pt-3 text-[10px] text-admin-textMuted md:text-[11px] xl:text-xs">
                     <span
@@ -274,7 +326,12 @@ export function DutyCalendar({
                         </span>
                       )}
                     </p>
-                    {missed === null ? (
+                    {onRetryMissed ? (
+                      <LoadFailed
+                        message="미이행 목록을 불러오지 못했습니다."
+                        onRetry={onRetryMissed}
+                      />
+                    ) : missed === null ? (
                       <p className="py-2 text-xs text-admin-textMuted">
                         불러오는 중…
                       </p>
