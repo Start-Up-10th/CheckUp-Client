@@ -6,6 +6,9 @@ type CameraPanelProps = {
   status: CameraStatus;
   /** 화면 표시를 좌우 반전해 거울처럼 보일지(DEC-070). 서버로 보내는 프레임은 반전하지 않는다. */
   mirrored?: boolean;
+  /** 브라우저가 카메라 권한을 거부했는지. */
+  denied?: boolean;
+  onRetry: () => void;
 };
 
 /**
@@ -17,6 +20,8 @@ export function CameraPanel({
   videoRef,
   status,
   mirrored = false,
+  denied = false,
+  onRetry,
 }: CameraPanelProps) {
   const live = status === "granted";
 
@@ -50,6 +55,18 @@ export function CameraPanel({
             <p className="text-sm font-medium">
               카메라를 자동으로 실행하지 못했습니다.
             </p>
+            {denied && (
+              <p className="text-sm text-white/70">
+                브라우저 설정에서 카메라를 허용해 주세요.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={onRetry}
+              className="pointer-events-auto rounded-full bg-white px-4 py-2 text-sm font-semibold text-[#1c1c1e]"
+            >
+              다시 시도
+            </button>
           </div>
         )}
       </div>

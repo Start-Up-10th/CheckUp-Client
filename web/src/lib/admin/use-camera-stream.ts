@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type CameraStatus = "requesting" | "granted" | "error";
 
@@ -10,12 +10,22 @@ export type CameraStatus = "requesting" | "granted" | "error";
  * `mirrored`는 화면 표시만 좌우 반전할지다(DEC-070). 서버로 보내는 프레임은 영상 원본을 캔버스로 떠서 보내므로 영향이 없다.
  * 허용은 됐지만 영상이 나오지 않는 경우(다른 앱이 카메라를 쓰는 중, 장치가 빠짐)에는 영상 트랙이 끊기거나(`ended`)
  * 멈추므로(`mute`) 실행 실패로 보고 LIVE를 내린다. 영상이 다시 나오면(`unmute`) 되돌린다.
+ * 끊긴 트랙은 되살아나지 않으므로 `retry`로 카메라를 새로 연다.
  */
 export function useCameraStream() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [status, setStatus] = useState<CameraStatus>("requesting");
   // 화면에 거울처럼(좌우 반전) 보일지. 후면 카메라(`environment`)만 그대로 보이고 전면·노트북 웹캠은 거울처럼 보인다.
   const [mirrored, setMirrored] = useState(true);
+
+  // 권한 거부는 다시 시도해도 바로 거절되므로 따로 알려 설정을 안내한다.
+  const [denied, setDenied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setStatus("requesting");
+    setDenied(false);
+    setAttempt((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -67,8 +77,12 @@ export function useCameraStream() {
           .some((track) => track.readyState === "live" && !track.muted);
         setStatus(hasLiveVideo ? "granted" : "error");
       })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setDenied(
+          error instanceof DOMException && error.name === "NotAllowedError",
+        );
+        setStatus("error");
       });
 
     return () => {
@@ -76,7 +90,7 @@ export function useCameraStream() {
       detach.forEach((off) => off());
       activeStream?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
+  }, [attempt]);
 
-  return { videoRef, status, mirrored };
+  return { videoRef, status, mirrored, denied, retry };
 }
