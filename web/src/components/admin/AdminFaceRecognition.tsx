@@ -28,7 +28,7 @@ const SERVER_FAILED_MESSAGE = "불러오지 못했어요";
 type AdminFaceRecognitionProps = {
   /** 이 층으로 바로 들어간다. 없으면 층 선택 창을 먼저 보인다(DEC-100). */
   initialFloor?: Floor;
-  /** 처음 방향. 없으면 들어옴이다(#413). */
+  /** 처음 방향. 없으면 입소다(#413). */
   initialDirection?: Direction;
 };
 
@@ -74,7 +74,7 @@ type FaceRecognitionViewProps = {
  * REQ-FACE-004: 진입하면 카메라가 자동으로 켜지고 인식 세션이 시작된다. 페이지를 벗어나면 정리된다.
  * 화면은 카메라 패널 하나와 오른쪽 위 층 탭이다. 층을 바꾸면 카메라는 그대로 두고 새 층으로 세션을 새로 만든다(DEC-100).
  * 용도 탭·전체화면은 없다(DEC-036). 최근 인식 목록은 DEC-108.
- * 제목 아래 `들어옴 / 나감` 전환을 바꾸면 카메라는 그대로 두고 그 방향으로 세션을 새로 만든다(#413).
+ * 제목 아래 `입소 / 외출` 전환을 바꾸면 카메라는 그대로 두고 그 방향으로 세션을 새로 만든다(#413).
  */
 function FaceRecognitionView({
   floor,
@@ -145,7 +145,10 @@ function FaceRecognitionView({
             onRetry={retryCamera}
           />
         </div>
-        <RecentRecognitions entries={recognition.recent} />
+        <RecentRecognitions
+          entries={recognition.recent}
+          direction={direction}
+        />
       </div>
 
       <DiagnosticLogs logs={recognition.logs} />

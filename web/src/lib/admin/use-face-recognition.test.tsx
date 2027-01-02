@@ -203,7 +203,7 @@ describe("useFaceRecognition 세션", () => {
     expect(gateway.sendFrame).not.toHaveBeenCalled();
   });
 
-  it("나감으로 바꾸면 이전 세션을 끝내고 나감 세션을 만들며 목록을 비운다(#413)", async () => {
+  it("외출로 바꾸면 이전 세션을 끝내고 외출 세션을 만들며 목록을 비운다(#413)", async () => {
     const gateway = makeGateway({
       sendFrame: vi.fn(async () => frameOf([known()])),
     });

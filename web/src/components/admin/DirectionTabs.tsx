@@ -9,8 +9,8 @@ type DirectionTabsProps = {
 };
 
 /**
- * #413: QR·얼굴 화면 상단의 `들어옴 / 나감` 전환. 층 탭(FloorTabs)과 같은 회색 트랙 세그먼트 모양이다.
- * Figma에 없는 요소라 기존 층 탭 모양을 따랐다(DEC-118). 나감은 외출 체크라 선택 색을 출석(연두)과 다르게 둔다.
+ * #413: QR·얼굴 화면 상단의 `입소 / 외출` 전환. 층 탭(FloorTabs)과 같은 회색 트랙 세그먼트 모양이다.
+ * Figma에 없는 요소라 기존 층 탭 모양을 따랐다(DEC-118). 외출은 선택 색을 출석(연두)과 다르게 둔다.
  */
 export function DirectionTabs({
   selected,

@@ -43,7 +43,7 @@ export function createMockFaceGateway(
 ): FaceGateway {
   let sessions = 0;
   let sent = 0;
-  // 나감 세션은 서버처럼 출석 대신 외출로 답한다(#413).
+  // 외출 세션은 서버처럼 출석 대신 외출로 답한다(#413).
   const exitSessions = new Set<string>();
   return {
     createSession: async (_purpose, _floor, direction) => {
