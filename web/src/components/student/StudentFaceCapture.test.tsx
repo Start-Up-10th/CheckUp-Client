@@ -16,9 +16,6 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
-vi.mock("next/font/google", () => ({
-  Roboto_Mono: () => ({ className: "mono" }),
-}));
 // 카메라 대역: 켜도 되면(enabled) 바로 준비되고, loseCamera로 끊고 restart로 다시 연다.
 vi.mock("@/lib/student/use-face-camera", async () => {
   const { useCallback, useState } = await import("react");
