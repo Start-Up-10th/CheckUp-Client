@@ -1,12 +1,4 @@
-import { Roboto_Mono } from "next/font/google";
 import { RoomMap, type RoomMate } from "./RoomMap";
-
-// 호실 번호는 Figma대로 핸드폰 Roboto Mono SemiBold(600), 노트북 Regular(400). 루트는 400만 불러와
-// 여기서 두 굵기를 함께 불러온다(같은 글꼴 안에서 font-semibold/font-normal로 고른다).
-const roomNumberFont = Roboto_Mono({
-  subsets: ["latin"],
-  weight: ["400", "600"],
-});
 
 type MyRoomCardProps = {
   /** 기숙사 층. 받기 전이면 null */
@@ -46,9 +38,7 @@ export function MyRoomCard({ floor, roomNumber, students }: MyRoomCardProps) {
         </p>
       </div>
       <div className="flex items-baseline gap-2.5 leading-normal md:gap-3">
-        <p
-          className={`${roomNumberFont.className} text-[34px] font-semibold tracking-[-0.68px] text-admin-text md:text-[40px] md:font-normal md:tracking-[-0.8px]`}
-        >
+        <p className="font-mono text-[34px] font-semibold tracking-[-0.68px] text-admin-text md:text-[40px] md:font-normal md:tracking-[-0.8px]">
           {roomNumber ?? "\u00a0"}
           {roomNumber !== null && <span className="sr-only">호</span>}
         </p>

@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Roboto_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-const robotoMono = Roboto_Mono({
-  subsets: ["latin"],
-  weight: ["400"],
+// 빌드가 Google Fonts에 기대지 않도록 파일을 저장소에 둔다(라틴 문자, OFL: fonts/OFL.txt).
+const robotoMono = localFont({
+  src: "./fonts/roboto-mono-latin.woff2",
+  weight: "400 600",
   variable: "--font-roboto-mono",
 });
 

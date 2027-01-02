@@ -1,6 +1,5 @@
 "use client";
 
-import { Roboto_Mono } from "next/font/google";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ToastLayer } from "@/components/admin/Toast";
@@ -25,9 +24,6 @@ import {
   faceFlowQuery,
   type FaceFlow,
 } from "@/lib/student/face-flow";
-
-// 카운트다운 숫자는 Figma대로 Roboto Mono SemiBold(600). 루트는 400만 불러와 여기서 600을 더 불러온다.
-const countdownFont = Roboto_Mono({ subsets: ["latin"], weight: ["600"] });
 
 type Phase = "countdown" | "capturing" | "done";
 
@@ -310,7 +306,7 @@ export function StudentFaceCapture({
               {phase === "countdown" && status === "ready" && (
                 <span
                   aria-hidden="true"
-                  className={`${countdownFont.className} relative text-8xl font-semibold leading-normal text-admin-text md:text-[160px]`}
+                  className="relative font-mono text-8xl font-semibold leading-normal text-admin-text md:text-[160px]"
                 >
                   {count}
                 </span>

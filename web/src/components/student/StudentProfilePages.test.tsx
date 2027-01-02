@@ -17,9 +17,6 @@ vi.mock("next/navigation", () => {
   const router = { replace, push };
   return { useRouter: () => router, usePathname: () => "/main" };
 });
-vi.mock("next/font/google", () => ({
-  Roboto_Mono: () => ({ className: "mono" }),
-}));
 
 const STUDENT = {
   studentId: 1234,
