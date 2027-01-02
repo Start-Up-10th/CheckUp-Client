@@ -17,6 +17,7 @@ import {
   AdminUnauthorizedError,
   QrSessionNotFoundError,
 } from "@/lib/admin/qr-api";
+import { useWakeLock } from "@/lib/admin/use-wake-lock";
 
 /** 용도 탭이 없어서(Figma 2026-10-06, DEC-036) QR은 기숙사 용도로 고정한다. */
 const PURPOSE: Purpose = "dorm";
@@ -44,6 +45,7 @@ type ActiveSession = {
 export function AdminQrGeneration({
   initialDirection = "entry",
 }: { initialDirection?: Direction } = {}) {
+  useWakeLock();
   const [direction, setDirection] = useState<Direction>(initialDirection);
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [now, setNow] = useState<number | null>(null);

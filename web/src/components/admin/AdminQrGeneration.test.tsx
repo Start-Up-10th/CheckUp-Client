@@ -43,6 +43,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("AdminQrGeneration 화면 꺼짐 방지 (#439)", () => {
+  it("화면을 열면 화면 잠금을 요청한다", async () => {
+    const request = vi.fn().mockResolvedValue({ release: vi.fn() });
+    vi.stubGlobal("navigator", { wakeLock: { request }, sendBeacon: vi.fn() });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(500)));
+
+    render(<AdminQrGeneration />);
+    await screen.findByText(/QR을 만들지 못했어요/);
+
+    expect(request).toHaveBeenCalledWith("screen");
+  });
+});
+
 describe("AdminQrGeneration 세션 만료", () => {
   it("QR 발급이 401이면 오류 문구 없이 관리자 로그인으로 보낸다", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(401)));
