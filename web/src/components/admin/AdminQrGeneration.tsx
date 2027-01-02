@@ -143,22 +143,42 @@ export function AdminQrGeneration({
 
     startSession();
 
+    function closeCurrentSession() {
+      if (sessionIdRef.current) {
+        closeQrSession(sessionIdRef.current);
+        sessionIdRef.current = null;
+      }
+    }
+    // 탭 닫기·새로고침·주소 이동은 정리 함수가 실행되지 않는다(REQ-ATT-003).
+    function handlePageHide() {
+      closeCurrentSession();
+      setSession(null);
+    }
+    // 뒤로 가기 캐시에서 되살아난 화면은 종료된 세션 대신 새 QR을 발급한다.
+    function handlePageShow(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      setError(null);
+      setRateLimited(false);
+      setSessionKey((k) => k + 1);
+    }
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
+
     const tickTimer = setInterval(() => {
       if (!cancelled) setNow(Date.now());
     }, 1000);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
       clearInterval(tickTimer);
       clearHeartbeat();
       if (retryRef.current) {
         clearTimeout(retryRef.current);
         retryRef.current = null;
       }
-      if (sessionIdRef.current) {
-        closeQrSession(sessionIdRef.current);
-        sessionIdRef.current = null;
-      }
+      closeCurrentSession();
     };
   }, [sessionKey, direction]);
 
