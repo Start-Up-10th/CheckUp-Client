@@ -13,12 +13,14 @@ import { DutyCalendar } from "@/components/admin/DutyCalendar";
 import { MissedAdjustmentDialog } from "@/components/admin/MissedAdjustmentDialog";
 import { StudentDetailDialog } from "@/components/admin/student-management/StudentDetailDialog";
 import { VolunteerDutyRow } from "@/components/admin/VolunteerDutyRow";
+import { redirectToAdminLogin } from "@/lib/admin/admin-session";
 import { operatingDayKey, operatingDayLabel } from "@/lib/admin/operating-day";
 import {
   failureToast,
   listFailureToast,
   useSingleFlight,
 } from "@/lib/admin/volunteer-action";
+import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { useVolunteerGateway } from "@/lib/admin/volunteer-gateway";
 import { designatedToday, roomLabel } from "@/lib/admin/volunteer-roster";
 import {
@@ -133,8 +135,12 @@ export function AdminVolunteerDuty({
           setDayRecords({ key: selectedKey, status: "ready", items });
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return;
+        if (error instanceof AdminUnauthorizedError) {
+          redirectToAdminLogin();
+          return;
+        }
         // 이미 보이는 기록은 다시 받지 못해도 그대로 둔다.
         setDayRecords((prev) =>
           prev?.key === selectedKey && prev.status === "ready"
@@ -169,6 +175,10 @@ export function AdminVolunteerDuty({
     : null;
   /** 처리한 뒤 오늘·고른 날의 기록과 달력 요약을 다시 받는다. */
   const refreshRecords = () => setHistoryAttempt((count) => count + 1);
+  const retryRecords = () => {
+    setDayRecords(null);
+    refreshRecords();
+  };
 
   useEffect(() => {
     if (status === "error") {
@@ -317,6 +327,9 @@ export function AdminVolunteerDuty({
             loadMonth={history?.month}
             missed={missedRecords}
             onPickMissed={openAdjust}
+            onRetryMissed={
+              records?.status === "error" ? retryRecords : undefined
+            }
           />
           <Link
             href={rosterHref}
@@ -374,13 +387,7 @@ export function AdminVolunteerDuty({
                 <ListRowsSkeleton />
               ) : null
             ) : records?.status === "error" ? (
-              <AdminContentState
-                variant="error"
-                onRetry={() => {
-                  setDayRecords(null);
-                  setHistoryAttempt((count) => count + 1);
-                }}
-              />
+              <AdminContentState variant="error" onRetry={retryRecords} />
             ) : dayItems === null || dayItems.length === 0 ? (
               <AdminContentState
                 variant="empty"

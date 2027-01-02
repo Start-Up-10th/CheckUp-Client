@@ -8,7 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactElement } from "react";
+import { redirectToAdminLogin } from "@/lib/admin/admin-session";
 import { MOCK_VOLUNTEER_ROSTER } from "@/lib/admin/mock-volunteer-roster";
+import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { VolunteerApiError } from "@/lib/admin/volunteer-api";
 import { StudentManagementGatewayProvider } from "@/lib/admin/student-management-gateway";
 import { createMockStudentManagementGateway } from "@/lib/admin/student-management-mock-gateway";
@@ -20,6 +22,10 @@ import {
   setRoster,
 } from "@/lib/admin/volunteer-roster-store";
 import { AdminVolunteerDuty } from "./AdminVolunteerDuty";
+
+vi.mock("@/lib/admin/admin-session", () => ({
+  redirectToAdminLogin: vi.fn(),
+}));
 
 // 지난 기록이 오늘 기준 날짜로 만들어지므로 날짜를 고정한 뒤(beforeEach) 매 테스트마다 새로 만든다.
 let mockGateway = createMockVolunteerGateway();
@@ -561,4 +567,59 @@ describe("AdminVolunteerDuty 늦게 온 저장 실패 (#424)", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("월별 조회에 실패하면 달력에 알리고, 다시 시도하면 표시를 받는다", async () => {
+    const month = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue({ "2026-10-01": 1 });
+    mockGateway.history = { ...mockGateway.history!, month };
+    render(<AdminVolunteerDuty />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^날짜 선택/ }));
+    const alert = await screen.findByRole("alert");
+    fireEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: "2026년 10월 1일, 미이행 1명",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("오늘 기록 조회에 실패하면 달력에 알리고, 다시 시도하면 목록을 받는다", async () => {
+    const day = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue([]);
+    mockGateway.history = { ...mockGateway.history!, day };
+    render(<AdminVolunteerDuty />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^날짜 선택/ }));
+    const alert = await screen.findByRole("alert");
+    expect(screen.queryByText("불러오는 중…")).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+
+    expect(
+      await screen.findByText("미이행한 학생이 없습니다."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each(["day", "month"] as const)(
+    "기록 조회(%s)가 401이면 관리자 로그인으로 보낸다",
+    async (method) => {
+      vi.mocked(redirectToAdminLogin).mockClear();
+      mockGateway.history = {
+        ...mockGateway.history!,
+        [method]: () => Promise.reject(new AdminUnauthorizedError()),
+      };
+      render(<AdminVolunteerDuty />);
+
+      fireEvent.click(screen.getByRole("button", { name: /^날짜 선택/ }));
+
+      await waitFor(() => expect(redirectToAdminLogin).toHaveBeenCalled());
+    },
+  );
 });
