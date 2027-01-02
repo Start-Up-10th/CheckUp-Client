@@ -14,6 +14,7 @@ import {
 } from "@/lib/admin/use-face-recognition";
 import { RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
 import { useCameraStream } from "@/lib/admin/use-camera-stream";
+import { useWakeLock } from "@/lib/admin/use-wake-lock";
 import type { Direction } from "@/lib/admin/direction";
 import type { Floor } from "@/lib/admin/floor-types";
 import type { Purpose } from "@/lib/admin/purpose";
@@ -39,6 +40,7 @@ export function AdminFaceRecognition({
   initialFloor,
   initialDirection = "entry",
 }: AdminFaceRecognitionProps) {
+  useWakeLock();
   const router = useRouter();
   const [floor, setFloor] = useState<Floor | null>(initialFloor ?? null);
   const [direction, setDirection] = useState<Direction>(initialDirection);

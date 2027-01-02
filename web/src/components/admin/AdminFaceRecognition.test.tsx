@@ -76,6 +76,17 @@ afterEach(() => {
 });
 
 describe("AdminFaceRecognition", () => {
+  it("화면을 열면 화면 잠금을 요청한다 (#439)", async () => {
+    const request = vi.fn().mockResolvedValue({ release: vi.fn() });
+    vi.stubGlobal("navigator", { wakeLock: { request } });
+
+    renderWith(createMockFaceGateway([[]]));
+    await tick();
+
+    expect(request).toHaveBeenCalledWith("screen");
+    vi.unstubAllGlobals();
+  });
+
   it("인식 결과가 없으면 성공·실패 표시를 하지 않는다", async () => {
     renderWith(createMockFaceGateway([[]]));
     await tick();
