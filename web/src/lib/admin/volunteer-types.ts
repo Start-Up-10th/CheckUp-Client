@@ -3,6 +3,8 @@
 export type DutyStatus = "none" | "designated" | "completed" | "missed";
 
 export type RosterStudent = {
+  /** 이 값을 받은 요청의 번호(`nextSequence`). 끊긴 저장보다 뒤에 받은 값인지 가린다. */
+  fetched?: number;
   /** 서버 봉사 API 경로에 쓰는 학생 ID(`studentId`). 화면에 보이는 학번과 다르다. */
   id: number;
   /** 학번. 화면 표시와 검색에 쓴다. */

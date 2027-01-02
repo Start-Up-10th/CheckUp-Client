@@ -174,19 +174,36 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
+let sequence = 0;
+
+/** 요청과 저장의 앞뒤를 가리는 번호. */
+export function nextSequence(): number {
+  return ++sequence;
+}
+
+/** `fetched`는 요청을 시작할 때의 번호다. 도착한 때로 하면 늦게 온 옛 값이 새 값으로 보인다. */
+function receiveStudent(
+  body: VolunteerApiResponse,
+  fetched: number,
+): RosterStudent {
+  return { ...toRosterStudent(body), fetched };
+}
+
 async function requestStudent(
   path: string,
   init?: RequestInit,
 ): Promise<RosterStudent> {
+  const fetched = nextSequence();
   const res = await request(path, init);
-  return toRosterStudent((await res.json()) as VolunteerApiResponse);
+  return receiveStudent((await res.json()) as VolunteerApiResponse, fetched);
 }
 
 /** 전체 학생을 호실순으로 가져온다. 검색·층 거르기는 화면에서 하고 서버 필터는 쓰지 않는다. */
 export async function fetchVolunteers(): Promise<RosterStudent[]> {
+  const fetched = nextSequence();
   const res = await request("");
   const body = (await res.json()) as VolunteerApiResponse[];
-  return body.map(toRosterStudent);
+  return body.map((item) => receiveStudent(item, fetched));
 }
 
 /** 같은 키로 재시도하면 서버가 한 번만 반영한다. 호출마다 새 키를 쓴다. */
@@ -205,7 +222,7 @@ export function adjustVolunteerCount(
 /**
  * 학생 상세에서 정한 횟수 변화(`delta`, 양수 추가·음수 차감, -99~99, 0 제외)와 사유를 한 번에 저장한다
  * (`PATCH /api/v1/volunteer/{id}/count`). 사유는 비어 있으면 보내지 않고 100자까지 보낸다. 같은 키로 재시도하면 서버가
- * 한 번만 반영한다. 호출마다 새 키를 쓴다. 차감은 남은 횟수까지만 되고 0이면 409 `VOLUNTEER_COUNT_ZERO`다.
+ * 한 번만 반영한다. 키를 넘기지 않으면 새로 만든다. 차감은 남은 횟수까지만 되고 0이면 409 `VOLUNTEER_COUNT_ZERO`다.
  */
 export function adjustVolunteerCountBy(
   id: number,

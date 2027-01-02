@@ -4,8 +4,11 @@ import { createContext, useContext } from "react";
 import {
   adjustConsecutiveCountBy,
   adjustVolunteerCountBy,
+  nextSequence,
+  VolunteerApiError,
 } from "@/lib/admin/volunteer-api";
 import type { RosterStudent } from "@/lib/admin/volunteer-types";
+import { RateLimitedError } from "@/lib/rate-limit";
 
 /**
  * 저장할 변경. 횟수는 바뀐 뒤의 값이고 다이얼로그를 연 때와 달라진 칸만 들어 있다. 없는 칸은 서버 값을 건드리지
@@ -52,6 +55,11 @@ export type StudentManagementGateway = {
 const MAX_DELTA = 99;
 
 /**
+ * 결과를 모르는(응답이 끊긴) 요청. `sentAt`은 처음 보낼 때의 번호다. 창을 닫았다 다시 열어도 남도록 모듈에 둔다.
+ */
+const unsure = new Map<string, { key: string; step: number; sentAt: number }>();
+
+/**
  * 실제 서버 API다. 다이얼로그를 연 때의 횟수에서 관리자가 바꾼 만큼(변화량)을 사유와 함께 일반은
  * `PATCH /api/v1/volunteer/{id}/count`, 연속 봉사는 `PATCH /consecutive/count`로 따로 보낸다. 서버도 변화량만 받으므로
  * 그사이 다른 곳의 `완료` 같은 변경은 지우지 않는다. 변화가 서버 한도(±99)를 넘으면 나눠 차례로 보낸다.
@@ -61,24 +69,49 @@ export const apiStudentManagementGateway: StudentManagementGateway = {
     const saved = { ...student };
     let latest = student;
     let field: "count" | "consecutive" = "count";
+
+    const save = async (target: number) => {
+      const adjust =
+        field === "count" ? adjustVolunteerCountBy : adjustConsecutiveCountBy;
+      const prop = field === "count" ? "count" : "consecutiveCount";
+      const id = `${student.id}:${field}`;
+      const send = async (
+        step: number,
+        key: string = crypto.randomUUID(),
+        sentAt: number = nextSequence(),
+      ) => {
+        try {
+          latest = await adjust(student.id, step, reason, key);
+        } catch (error) {
+          // 4xx는 서버가 거절한 것이라 다시 확인할 것이 없다.
+          if (error instanceof VolunteerApiError && error.status < 500) {
+            unsure.delete(id);
+          } else if (!(error instanceof RateLimitedError)) {
+            // 429는 처리되지 않은 요청이라 새로 보관하지 않고, 전에 보관한 것은 그대로 둔다.
+            unsure.set(id, { key, step, sentAt });
+          }
+          throw error;
+        }
+        unsure.delete(id);
+        saved[prop] = (saved[prop] ?? 0) + step;
+      };
+
+      // 화면이 아직 옛 값이면 이전 요청을 같은 키로 먼저 확정하고 남은 차이만 보낸다. 새로 받은 값이면 이미 반영
+      // 여부가 보이므로 이전 요청은 버린다.
+      const previous = unsure.get(id);
+      if (previous && (student.fetched ?? 0) < previous.sentAt) {
+        await send(previous.step, previous.key, previous.sentAt);
+      }
+      for (const step of steps(target - (saved[prop] ?? 0))) await send(step);
+    };
+
     try {
-      if (count !== undefined) {
-        for (const step of steps(count - student.count)) {
-          latest = await adjustVolunteerCountBy(student.id, step, reason);
-          saved.count += step;
-        }
-      }
+      if (count !== undefined) await save(count);
       field = "consecutive";
-      if (consecutiveCount !== undefined) {
-        for (const step of steps(
-          consecutiveCount - (student.consecutiveCount ?? 0),
-        )) {
-          latest = await adjustConsecutiveCountBy(student.id, step, reason);
-          saved.consecutiveCount = (saved.consecutiveCount ?? 0) + step;
-        }
-      }
+      if (consecutiveCount !== undefined) await save(consecutiveCount);
     } catch (error) {
       if (latest === student) throw error;
+      saved.fetched = latest.fetched;
       throw new PartialSaveError(saved, latest, field, error);
     }
     return latest;
