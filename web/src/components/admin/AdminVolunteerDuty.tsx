@@ -18,6 +18,7 @@ import { operatingDayKey, operatingDayLabel } from "@/lib/admin/operating-day";
 import {
   failureToast,
   listFailureToast,
+  REASON_NOT_SAVED_MESSAGE,
   useSingleFlight,
 } from "@/lib/admin/volunteer-action";
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
@@ -245,12 +246,18 @@ export function AdminVolunteerDuty({
         updateStudent(updated);
         setDialog((current) => (current === dialog ? null : current));
         refreshRecords();
+        const reasonDropped =
+          change.count === student.count &&
+          change.reason !== "" &&
+          change.reason !== MISSED_DEFAULT_REASON;
         showToast({
           variant: "success",
           message:
-            change.count === student.count
-              ? MISSED_NO_CHANGE_MESSAGE
-              : MISSED_SUCCESS_MESSAGE,
+            change.count !== student.count
+              ? MISSED_SUCCESS_MESSAGE
+              : reasonDropped
+                ? `${MISSED_NO_CHANGE_MESSAGE} ${REASON_NOT_SAVED_MESSAGE}`
+                : MISSED_NO_CHANGE_MESSAGE,
         });
       } catch (error) {
         showSaveFailure(dialog, failureToast(error, FAILURE_MESSAGE, reload));
@@ -263,6 +270,11 @@ export function AdminVolunteerDuty({
     if (!dialog) return;
     const { student, date } = dialog;
     if (change.count === student.count) {
+      // 적은 사유가 있으면 창을 닫지 않아 지워지지 않게 한다.
+      if (change.reason) {
+        showToast({ variant: "neutral", message: REASON_NOT_SAVED_MESSAGE });
+        return;
+      }
       setDialog(null);
       return;
     }
