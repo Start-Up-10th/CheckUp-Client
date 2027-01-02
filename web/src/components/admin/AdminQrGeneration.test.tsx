@@ -371,3 +371,63 @@ describe("AdminQrGeneration 방향 전환과 429 안내 (#417)", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("AdminQrGeneration 페이지 이탈 (#426)", () => {
+  it("pagehide에서 세션을 한 번만 종료하고 뒤로 가기로 되살아나면 새 QR을 발급한다", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, SESSION))
+      .mockResolvedValueOnce(
+        json(201, { ...SESSION, sessionId: "restored-1" }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = render(<AdminQrGeneration />);
+    await screen.findByText("남은 유효 시간");
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(navigator.sendBeacon).toHaveBeenCalledExactlyOnceWith(
+      `/api/v1/qr/${SESSION.sessionId}/close`,
+    );
+    expect(screen.queryByText("남은 유효 시간")).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+    await screen.findByText("남은 유효 시간");
+
+    unmount();
+    expect(navigator.sendBeacon).toHaveBeenCalledTimes(2);
+    expect(navigator.sendBeacon).toHaveBeenLastCalledWith(
+      "/api/v1/qr/restored-1/close",
+    );
+  });
+});
+
+describe("AdminQrGeneration 뒤로 가기 복원 (#426)", () => {
+  it("발급에 실패한 화면이 되살아나면 실패 안내를 내리고 새 QR을 보인다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(json(500))
+        .mockResolvedValueOnce(json(201, SESSION)),
+    );
+
+    render(<AdminQrGeneration />);
+    await screen.findByText(/QR을 만들지 못했어요/);
+
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+      );
+    });
+
+    await screen.findByText("남은 유효 시간");
+    expect(screen.queryByText(/QR을 만들지 못했어요/)).not.toBeInTheDocument();
+  });
+});
