@@ -480,16 +480,17 @@ export function AdminHomeFloorPlan() {
       <div className="flex w-full items-center justify-between md:h-[57px] xl:h-auto xl:items-end">
         <div className="flex flex-col gap-0.5 md:gap-[3px] xl:gap-1">
           <h1 className="text-[22px] font-bold leading-[26px] tracking-[-0.44px] text-admin-text md:text-[26px] md:leading-[31px] md:tracking-[-0.78px] xl:text-[30px] xl:leading-[36px] xl:tracking-[-0.9px]">
-            {displayFloor ?? selectedFloor}층 전개도
+            {showError ? selectedFloor : (displayFloor ?? selectedFloor)}층
+            전개도
           </h1>
         </div>
         <FloorTabs selected={selectedFloor} onSelect={handleSelectFloor} />
       </div>
 
       <AttendanceStatCards
-        present={gridLoading ? "–" : present}
-        absent={gridLoading ? "–" : absent}
-        outing={gridLoading ? "–" : outing}
+        present={gridLoading || showError ? "–" : present}
+        absent={gridLoading || showError ? "–" : absent}
+        outing={gridLoading || showError ? "–" : outing}
       />
 
       {gridLoading ? (
