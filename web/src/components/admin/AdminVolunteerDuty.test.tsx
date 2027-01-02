@@ -283,6 +283,31 @@ describe("AdminVolunteerDuty", () => {
     expect(countOf("2405")).toBe(3);
   });
 
+  it.each([
+    ["당일 봉사 미이행", "미이행으로 처리했습니다."],
+    [
+      "점호 불참",
+      "미이행으로 처리했습니다. 봉사 횟수가 그대로면 사유는 저장되지 않습니다.",
+    ],
+  ])(
+    "횟수 그대로 미이행을 저장하면 직접 적은 사유만 저장되지 않는다고 알린다(%s)",
+    async (reason, message) => {
+      render(<AdminVolunteerDuty />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "김도현 봉사 미이행" }),
+      );
+      const dialog = screen.getByRole("dialog", { name: "김도현" });
+      fireEvent.click(within(dialog).getByRole("button", { name: /줄이기$/ }));
+      fireEvent.change(within(dialog).getByLabelText("사유"), {
+        target: { value: reason },
+      });
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "저장" }));
+
+      expect((await screen.findByRole("status")).textContent).toBe(message);
+    },
+  );
+
   it("서버가 횟수를 이미 처리했다고 막으면 안내하고 목록을 다시 받는다", async () => {
     const markMissed = vi
       .fn()
@@ -422,6 +447,23 @@ describe("AdminVolunteerDuty", () => {
       1,
       "",
     );
+  });
+
+  it("횟수가 그대로인데 사유를 적으면 창을 닫지 않고 안내한다", async () => {
+    const { adjustMissed } = await openTodayAdjust();
+    const dialog = screen.getByRole("dialog", { name: "김도현" });
+    const reason = within(dialog).getByLabelText("사유");
+    expect(reason).toHaveAttribute("maxlength", "100");
+    fireEvent.change(reason, { target: { value: "점호 불참" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "저장" }));
+    await act(async () => {});
+
+    expect(
+      screen.getByText("봉사 횟수가 그대로면 사유는 저장되지 않습니다."),
+    ).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    expect(adjustMissed).not.toHaveBeenCalled();
   });
 
   it("창을 연 뒤 갱신된 학생 정보에 횟수를 더한다", async () => {
