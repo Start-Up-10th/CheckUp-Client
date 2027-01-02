@@ -1,6 +1,6 @@
 # 기숙사 출석 관리 · Claude Code / Codex 하네스
 
-약 200명의 기숙사생, 출입구 3곳, 얼굴 인식·QR 출석을 위한 개발 하네스다. 서비스 구현 전 단계이며 애플리케이션 코드는 아직 없다.
+약 200명의 기숙사생, 출입구 3곳, 얼굴 인식·QR 출석을 위한 개발 하네스다. `web/`에는 운영 중인 웹 코드가 있고, 서버는 별도 저장소(CheckUp-server)에서 개발한다.
 
 이 저장소에서 Claude Code와 Codex가 같은 요구사항, 개발 절차, 검증 기준을 사용한다. 인터뷰 전체를 매번 프롬프트에 붙이지 않아도 작업을 이어갈 수 있다.
 
@@ -35,7 +35,7 @@ Claude Code는 [CLAUDE.md](CLAUDE.md)에서 공통 지침을 가져온다. Codex
 │   ├── verification.md      실행 가능한 검사와 제품 검증 구분
 │   └── plans/               단계별 개발 계획과 진행 상황
 ├── contracts/               API 계약 관리 경계
-├── web/                     Next.js 담당 지침
+├── web/                     Next.js 웹 코드와 담당 지침
 ├── server/                  Spring 담당 지침
 ├── ai/                      FastAPI·MediaPipe 담당 지침
 ├── infra/                   Docker·GitHub Actions·GSM SV 지침
@@ -44,7 +44,7 @@ Claude Code는 [CLAUDE.md](CLAUDE.md)에서 공통 지침을 가져온다. Codex
 └── .github/workflows/       하네스 검사 CI
 ```
 
-각 서비스 폴더는 향후 코드 위치다. 현재 들어 있는 파일은 담당 지침이며, 작동하는 서비스를 가장한 빈 앱·가짜 API는 만들지 않았다.
+`web/`에는 운영 중인 웹 코드가 있다. `server/`·`ai/`·`infra/`에는 담당 지침만 있으며, 작동하는 서비스를 가장한 빈 앱·가짜 API는 만들지 않았다.
 
 ## 공통 스킬
 
