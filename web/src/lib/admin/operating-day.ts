@@ -35,3 +35,19 @@ export function operatingDayKey(now: Date): string {
   );
   return YEAR_MONTH_DAY.format(shifted);
 }
+
+let serverOffset = 0;
+
+/** 서버 응답의 `Date` 헤더로 기기 시계와의 차이를 기억한다. 헤더를 읽을 수 없으면 이전 값을 둔다. */
+export function syncServerClock(dateHeader: string | null): void {
+  const serverTime = Date.parse(dateHeader ?? "");
+  if (!Number.isNaN(serverTime)) serverOffset = serverTime - Date.now();
+}
+
+/**
+ * 서버 기준의 지금. 기기 시계가 빨라 전날 명단에 새 운영일이 붙지 않게 한다(REQ-ATT-007).
+ * 헤더는 초 아래를 버린 값이라 실제 서버보다 앞서지 않는다.
+ */
+export function serverNow(): Date {
+  return new Date(Date.now() + serverOffset);
+}

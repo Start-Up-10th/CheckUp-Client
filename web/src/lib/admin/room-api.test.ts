@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { operatingDayKey, serverNow } from "@/lib/admin/operating-day";
 import { RateLimitedError } from "@/lib/rate-limit";
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import {
@@ -14,6 +15,7 @@ import {
 function respond(status: number, body?: unknown) {
   const fetchMock = vi.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
+    headers: new Headers(),
     status,
     json: async () => body,
   });
@@ -64,6 +66,7 @@ describe("fetchFloorPlan", () => {
       "fetch",
       vi.fn(async (url: string) => ({
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () =>
           url.includes("/floor/students")
@@ -97,9 +100,15 @@ describe("fetchFloorPlan", () => {
       "fetch",
       vi.fn(async (url: string) =>
         url.includes("/floor/students")
-          ? { ok: false, status: 404, json: async () => null }
+          ? {
+              ok: false,
+              status: 404,
+              headers: new Headers(),
+              json: async () => null,
+            }
           : {
               ok: true,
+              headers: new Headers(),
               status: 200,
               json: async () => ({
                 rooms: [{ dormitoryRoom: 301, attended: 1, assigned: 2 }],
@@ -118,6 +127,7 @@ describe("fetchFloorPlan", () => {
       "fetch",
       vi.fn(async (url: string) => ({
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () =>
           url.includes("/floor/students")
@@ -146,6 +156,7 @@ describe("fetchFloorPlan", () => {
       "fetch",
       vi.fn(async (url: string) => ({
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () =>
           url.includes("/floor/students")
@@ -359,13 +370,19 @@ describe("외출 (#413)", () => {
   it("외출·복귀를 숫자 ID로 PUT한다", async () => {
     const fetchMock = respond(204);
 
-    await saveRoomOuting("401", [
-      { studentId: "11", outing: true },
-      { studentId: "12", outing: false },
-    ]);
+    await saveRoomOuting(
+      "401",
+      [
+        { studentId: "11", outing: true },
+        { studentId: "12", outing: false },
+      ],
+      "2026-10-29",
+    );
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/v1/room/401/outing?purpose=DORMITORY");
+    expect(url).toBe(
+      "/api/v1/room/401/outing?purpose=DORMITORY&date=2026-10-29",
+    );
     expect(init.method).toBe("PUT");
     expect(JSON.parse(init.body)).toEqual({
       students: [
@@ -373,5 +390,23 @@ describe("외출 (#413)", () => {
         { studentId: 12, outing: false },
       ],
     });
+  });
+});
+
+describe("서버 시각 (#442)", () => {
+  it("응답의 Date 헤더를 지금 시각의 기준으로 삼는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ Date: "Thu, 29 Oct 2026 22:59:00 GMT" }),
+        json: async () => [],
+      })),
+    );
+
+    await fetchRoomStudents("401");
+
+    expect(operatingDayKey(serverNow())).toBe("2026-10-29");
   });
 });
