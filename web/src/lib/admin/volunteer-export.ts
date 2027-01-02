@@ -94,26 +94,35 @@ export function buildVolunteerHistoryCsv(entries: StudentHistory[]): string {
   return `﻿${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 }
 
-/** 전체 학생의 이력을 몇 명씩 동시에 받는다. 하나라도 실패하면 그 오류를 던진다. */
+/**
+ * 전체 학생의 이력을 몇 명씩 동시에 받는다. 하나라도 실패하면 더 요청하지 않고, 나간 요청이 모두 끝난 뒤 첫 오류를
+ * 던진다. 바로 다시 눌러도 요청이 겹치지 않는다.
+ */
 export async function collectVolunteerHistory(
   roster: RosterStudent[],
   gateway: VolunteerHistoryGateway,
 ): Promise<StudentHistory[]> {
   const result: StudentHistory[] = new Array(roster.length);
   let next = 0;
+  let failure: { error: unknown } | undefined;
   async function worker() {
-    while (next < roster.length) {
+    while (!failure && next < roster.length) {
       const index = next++;
       const student = roster[index];
-      result[index] = {
-        student,
-        history: await gateway.list(student, EXPORT_HISTORY_LIMIT),
-      };
+      try {
+        result[index] = {
+          student,
+          history: await gateway.list(student, EXPORT_HISTORY_LIMIT),
+        };
+      } catch (error) {
+        failure ??= { error };
+      }
     }
   }
   await Promise.all(
     Array.from({ length: Math.min(CONCURRENCY, roster.length) }, worker),
   );
+  if (failure) throw failure.error;
   return result;
 }
 

@@ -584,3 +584,25 @@ describe("StudentFaceCapture 완료", () => {
     expect(mocks.router.replace).toHaveBeenCalledWith("/login");
   });
 });
+
+describe("StudentFaceCapture 전송 중 이탈(#432)", () => {
+  it("화면을 벗어난 뒤 등록 응답이 오면 다른 화면으로 옮기지 않는다", async () => {
+    let respond: (response: Response) => void = () => {};
+    const fetchMock = mockApi(READY);
+    const { unmount } = render(<StudentFaceCapture />);
+    await advance();
+    await countdown();
+    await advance(3000);
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((resolve) => (respond = resolve)),
+    );
+    fireEvent.click(completeButton());
+
+    unmount();
+    respond(new Response(null, { status: 201 }));
+    await advance();
+
+    expect(mocks.router.push).not.toHaveBeenCalled();
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+  });
+});

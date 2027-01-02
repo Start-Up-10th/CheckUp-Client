@@ -1,4 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fetchHasUnreadNotification,
+  markNotificationsRead,
+} from "@/lib/student/notification-api";
 import { StudentNotifications } from "./StudentNotifications";
 
 // 실제 Next처럼 렌더마다 같은 router를 돌려준다(새 객체를 주면 화면이 목록을 계속 다시 불러온다).
@@ -173,5 +177,26 @@ describe("StudentNotifications", () => {
       await screen.findByText("학생 계정만 이용할 수 있어요"),
     ).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("읽음 처리 중 홈 복귀(#432)", () => {
+  it("전체 읽음이 끝난 뒤에 읽지 않은 알림 여부를 받는다", async () => {
+    let finishRead: (response: Response) => void = () => {};
+    const fetchMock = vi.fn((url: string) =>
+      url === "/api/v1/notifications/read"
+        ? new Promise<Response>((resolve) => (finishRead = resolve))
+        : Promise.resolve(new Response(JSON.stringify({ hasUnread: false }))),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const read = markNotificationsRead();
+    const unread = fetchHasUnreadNotification();
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finishRead(new Response(null, { status: 204 }));
+    await read;
+    await expect(unread).resolves.toBe(false);
   });
 });

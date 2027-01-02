@@ -121,6 +121,8 @@ export function AdminHomeFloorPlan() {
   // 호실 명단 요청이 겹칠 때 가장 최근 요청만 받아들이기 위한 번호.
   const roomRequest = useRef(0);
   const mounted = useRef(true);
+  // 끝난 호실 저장의 수. 갱신 응답을 기다리는 사이 늘었으면 그 응답은 낡은 값일 수 있다.
+  const saveCount = useRef(0);
   const { showToast } = useToast();
   // 지금 열린 창. 늦게 온 실패 안내에 어느 호실 것인지 붙일 때 본다.
   const openDialog = useRef(dialogRoom);
@@ -133,10 +135,16 @@ export function AdminHomeFloorPlan() {
     const slowTimer = setTimeout(() => {
       if (!cancelled) setSlowKey(cacheKey(date, selectedFloor));
     }, SKELETON_DELAY_MS);
+    const savesBefore = saveCount.current;
     gateway
       .floor(selectedFloor, queryDate)
       .then((rooms) => {
         if (cancelled) return;
+        // 받는 사이 저장이 끝났으면 버리고 다시 받는다. 버리기만 하면 처음 여는 층이 빈다.
+        if (savesBefore !== saveCount.current) {
+          setAttempt((count) => count + 1);
+          return;
+        }
         setByFloor((prev) =>
           putRooms(prev, date, todayKey, selectedFloor, rooms),
         );
@@ -170,10 +178,11 @@ export function AdminHomeFloorPlan() {
     let cancelled = false;
     function refresh() {
       if (document.visibilityState !== "visible") return;
+      const savesBefore = saveCount.current;
       gateway
         .floor(selectedFloor)
         .then((rooms) => {
-          if (!cancelled)
+          if (!cancelled && savesBefore === saveCount.current)
             setByFloor((prev) => ({
               ...prev,
               [cacheKey(date, selectedFloor)]: rooms,
@@ -249,6 +258,7 @@ export function AdminHomeFloorPlan() {
   useEffect(() => {
     // 저장 전에 받기 시작한 현황이 늦게 와 덮지 않게 다시 받는다.
     function onSaved(update?: RoomsUpdate) {
+      saveCount.current += 1;
       if (update) setByFloor(update);
       retryLoad();
     }
@@ -421,6 +431,7 @@ export function AdminHomeFloorPlan() {
       return;
     } finally {
       savingRooms.delete(roomNumber);
+      saveCount.current += 1;
     }
     // 명단에 없는 학생이 있는 호실은 명단으로 셀 수 없어 인원을 두고 층 현황을 다시 받는다(#425).
     const counted = !dialogRoom.unlisted;

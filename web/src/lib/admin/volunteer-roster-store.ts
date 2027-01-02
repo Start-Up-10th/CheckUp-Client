@@ -31,6 +31,8 @@ let state: RosterState = INITIAL;
 let requestId = 0;
 /** 진행 중인 요청의 id. 없으면 null. */
 let pendingId: number | null = null;
+/** 마지막으로 명단을 받은 곳. */
+let loadedGateway: VolunteerGateway | null = null;
 /** 마지막으로 명단을 받기 시작한 운영일. */
 let loadedDay = "";
 /** 진행 중인 새로고침마다, 그동안 성공한 동작이 돌려준 학생 상태. 응답이 오면 그 위에 덮어쓴다. */
@@ -48,6 +50,7 @@ export function getRoster(): RosterStudent[] {
 
 /** 명단을 직접 바꾼다. 불러오기를 마친 상태(`ready`)가 된다. */
 export function setRoster(next: RosterStudent[]): void {
+  loadedGateway = null;
   requestId += 1;
   emit({ roster: next, status: "ready", rateLimited: false });
 }
@@ -67,6 +70,7 @@ export function updateStudent(updated: RosterStudent): void {
 
 /** 처음 상태(명단 없음, 아직 불러오지 않음)로 되돌린다. */
 export function resetRoster(): void {
+  loadedGateway = null;
   requestId += 1;
   emit(INITIAL);
 }
@@ -76,6 +80,9 @@ export function resetRoster(): void {
  * 시도할 수 있게 한다. 더 늦게 시작한 요청이 있으면 먼저 시작한 요청의 결과는 버린다.
  */
 export async function loadRoster(gateway: VolunteerGateway): Promise<void> {
+  // 확인용 페이지의 가짜 명단이 실제 화면에 남지 않게, 받는 곳이 바뀌면 비우고 시작한다.
+  if (loadedGateway && loadedGateway !== gateway) state = INITIAL;
+  loadedGateway = gateway;
   const id = ++requestId;
   pendingId = id;
   loadedDay = operatingDayKey(new Date());
@@ -148,7 +155,7 @@ export function useVolunteerRoster(): {
   useEffect(() => {
     function refresh() {
       // 두 화면이나 Strict Mode 재실행이 같은 요청을 겹쳐 보내지 않게 한다.
-      if (pendingId !== requestId) reload();
+      if (gateway !== loadedGateway || pendingId !== requestId) reload();
     }
     function onVisible() {
       if (document.visibilityState === "visible") refresh();
@@ -163,7 +170,7 @@ export function useVolunteerRoster(): {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [reload]);
+  }, [gateway, reload]);
 
   return { roster, status, rateLimited, updateStudent, reload };
 }

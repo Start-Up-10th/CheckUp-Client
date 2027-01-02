@@ -33,12 +33,17 @@ function isSameOrigin(url) {
   return url.origin === self.location.origin;
 }
 
+// 저장 공간 부족 등으로 저장에 실패해도 받은 응답은 그대로 쓰고, 다음 요청 때 다시 저장한다.
+function putInCache(cache, request, response) {
+  cache.put(request, response.clone()).catch(() => {});
+}
+
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) cache.put(request, response.clone());
+  if (response.ok) putInCache(cache, request, response);
   return response;
 }
 
@@ -46,7 +51,7 @@ async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
     const response = await fetch(request);
-    if (response.ok) cache.put(request, response.clone());
+    if (response.ok) putInCache(cache, request, response);
     return response;
   } catch (error) {
     const cached = await cache.match(request);

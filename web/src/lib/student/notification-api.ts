@@ -78,6 +78,7 @@ export async function fetchNotifications(): Promise<NotificationList> {
  * 종의 빨간 점에 쓴다(REQ-COM-005).
  */
 export async function fetchHasUnreadNotification(): Promise<boolean> {
+  await pendingRead;
   const res = await fetch("/api/v1/notifications/unread", {
     credentials: "include",
   });
@@ -90,7 +91,17 @@ export async function fetchHasUnreadNotification(): Promise<boolean> {
  * `POST /api/v1/notifications/read`로 본인의 읽지 않은 알림을 모두 읽음으로 바꾼다. 성공은 204다.
  * 알림 목록 화면에 들어올 때 부른다(REQ-COM-005 "방문하여 확인하면 미확인 표시를 해제").
  */
-export async function markNotificationsRead(): Promise<void> {
+export function markNotificationsRead(): Promise<void> {
+  const request = postNotificationsRead();
+  // 순서만 맞춘다. 실패는 부른 쪽이 받는다.
+  pendingRead = request.catch(() => {});
+  return request;
+}
+
+/** 보낸 전체 읽음. 바로 홈으로 돌아가도 처리 전의 값을 받지 않도록 여부 조회가 이 뒤에 나간다. */
+let pendingRead: Promise<void> = Promise.resolve();
+
+async function postNotificationsRead(): Promise<void> {
   const res = await fetch("/api/v1/notifications/read", {
     method: "POST",
     credentials: "include",

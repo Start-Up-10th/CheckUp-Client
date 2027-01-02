@@ -210,7 +210,7 @@ export function StudentQrCamera() {
     <StudentShell showTabBar={false} sidebarTone="camera">
       <main className="relative flex flex-1 flex-col bg-admin-ink xl:bg-admin-bg">
         <QrCameraHeader />
-        {canSwitch && status === "scanning" ? (
+        {canSwitch && status === "scanning" && isLaptop === false ? (
           <QrCameraSwitchButton onClick={switchCamera} />
         ) : null}
         <div className="flex flex-1 flex-col items-center justify-center gap-[30px] px-[18px] pb-10 md:gap-6">

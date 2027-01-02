@@ -161,3 +161,21 @@ describe("volunteer roster store", () => {
     expect(getRoster()).toEqual([]);
   });
 });
+
+describe("다른 게이트웨이로 옮김(#432)", () => {
+  it("확인용 페이지의 명단을 실제 화면에 남기지 않는다", async () => {
+    const demo = renderHook(() => useVolunteerRoster(), {
+      wrapper: wrapperFor(createMockVolunteerGateway()),
+    });
+    await waitFor(() => expect(demo.result.current.status).toBe("ready"));
+    demo.unmount();
+
+    const list = vi.fn().mockRejectedValue(new Error("network"));
+    const real = renderHook(() => useVolunteerRoster(), {
+      wrapper: wrapperFor({ ...createMockVolunteerGateway(), list }),
+    });
+
+    await waitFor(() => expect(real.result.current.status).toBe("error"));
+    expect(real.result.current.roster).toEqual([]);
+  });
+});
