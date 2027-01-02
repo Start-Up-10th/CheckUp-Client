@@ -257,14 +257,74 @@ describe("useFaceRecognition 세션", () => {
         .mockResolvedValue("session-ok"),
     });
     const { result } = setup(gateway);
-    await tick();
+    await tick(ERROR_BACKOFF_MS * 3);
     expect(result.current.status).toBe("error");
+    expect(gateway.createSession).toHaveBeenCalledTimes(1);
 
     act(() => result.current.retry());
     await tick();
 
     expect(result.current.status).toBe("running");
     expect(gateway.createSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("서버가 끊겼다 돌아오면 세션을 다시 만들어 저절로 이어 간다(#431)", async () => {
+    const down = new FaceApiError(503, "FACE_AI_UNAVAILABLE");
+    const createSession = vi
+      .fn()
+      .mockResolvedValueOnce("session-1")
+      .mockRejectedValueOnce(down)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue("session-2");
+    const sendFrame = vi
+      .fn()
+      .mockRejectedValueOnce(down)
+      .mockRejectedValueOnce(new FaceApiError(404, "FACE_SESSION_NOT_FOUND"))
+      .mockResolvedValue(frameOf([]));
+    const { result } = setup(makeGateway({ createSession, sendFrame }));
+
+    await tick(ERROR_BACKOFF_MS);
+    expect(result.current.status).toBe("error");
+
+    await tick(ERROR_BACKOFF_MS * 2 + FRAME_INTERVAL_MS);
+
+    expect(result.current.status).toBe("running");
+    expect(createSession).toHaveBeenCalledTimes(4);
+    expect(sendFrame).toHaveBeenLastCalledWith(
+      "session-2",
+      FRAME,
+      expect.any(String),
+    );
+  });
+
+  it("처음 세션 생성이 429면 안내하고 Retry-After 뒤에 다시 만든다", async () => {
+    const createSession = vi
+      .fn()
+      .mockRejectedValueOnce(new RateLimitedError(3000))
+      .mockResolvedValue("session-ok");
+    const { result } = setup(makeGateway({ createSession }));
+
+    await tick(2999);
+    expect(result.current.rateLimited).toBe(true);
+    expect(result.current.status).toBe("starting");
+    expect(createSession).toHaveBeenCalledTimes(1);
+
+    await tick(1);
+    expect(result.current.rateLimited).toBe(false);
+    expect(result.current.status).toBe("running");
+  });
+
+  it("다시 시도하는 중에 화면을 떠나면 더 만들지 않는다", async () => {
+    const createSession = vi
+      .fn()
+      .mockRejectedValue(new FaceApiError(503, null));
+    const { unmount } = setup(makeGateway({ createSession }));
+    await tick();
+
+    unmount();
+    await tick(ERROR_BACKOFF_MS * 3);
+
+    expect(createSession).toHaveBeenCalledTimes(1);
   });
 
   it("401이면 관리자 로그인으로 보낸다", async () => {
@@ -504,16 +564,56 @@ describe("useFaceRecognition 프레임 전송", () => {
     ]);
   });
 
-  it("연속 실패가 쌓이면 error가 되고 성공하면 횟수를 다시 센다", async () => {
-    const gateway = makeGateway({
-      sendFrame: vi.fn().mockRejectedValue(new FaceApiError(503, null)),
-    });
-    const { result } = setup(gateway);
+  it.each([new FaceApiError(503, null), new TypeError("Failed to fetch")])(
+    "%s가 이어지면 error를 보이면서 계속 보내고 서버가 돌아오면 이어 간다(#431)",
+    async (down) => {
+      const send = vi.fn<FaceGateway["sendFrame"]>().mockRejectedValue(down);
+      const { result } = setup(makeGateway({ sendFrame: send }));
 
-    await tick(ERROR_BACKOFF_MS * MAX_CONSECUTIVE_FAILURES);
+      await tick(ERROR_BACKOFF_MS * MAX_CONSECUTIVE_FAILURES * 2);
 
-    expect(gateway.sendFrame).toHaveBeenCalledTimes(MAX_CONSECUTIVE_FAILURES);
+      expect(result.current.status).toBe("error");
+      expect(send.mock.calls.length).toBeGreaterThan(MAX_CONSECUTIVE_FAILURES);
+      expect(result.current.logs).toHaveLength(MAX_CONSECUTIVE_FAILURES);
+
+      send.mockResolvedValue(frameOf([]));
+      await tick(ERROR_BACKOFF_MS);
+
+      expect(result.current.status).toBe("running");
+    },
+  );
+
+  it("4xx가 연속 실패 한도까지 쌓이면 error가 되고 더 보내지 않는다", async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValue(new FaceApiError(422, "FACE_NO_CANDIDATES"));
+    const { result } = setup(makeGateway({ sendFrame: send }));
+
+    await tick(ERROR_BACKOFF_MS * MAX_CONSECUTIVE_FAILURES * 2);
+
+    expect(send).toHaveBeenCalledTimes(MAX_CONSECUTIVE_FAILURES);
     expect(result.current.status).toBe("error");
+  });
+
+  it("프레임 503과 세션 사라짐이 번갈아 와도 멈추지 않는다", async () => {
+    const send = vi.fn();
+    for (let i = 0; i < MAX_CONSECUTIVE_FAILURES * 2; i += 1) {
+      send
+        .mockRejectedValueOnce(new FaceApiError(503, null))
+        .mockRejectedValueOnce(new FaceApiError(404, "FACE_SESSION_NOT_FOUND"));
+    }
+    send.mockResolvedValue(frameOf([]));
+    const { result } = setup(makeGateway({ sendFrame: send }));
+
+    await tick(
+      (ERROR_BACKOFF_MS + FRAME_INTERVAL_MS) * MAX_CONSECUTIVE_FAILURES * 2 +
+        FRAME_INTERVAL_MS,
+    );
+
+    expect(send.mock.calls.length).toBeGreaterThan(
+      MAX_CONSECUTIVE_FAILURES * 4,
+    );
+    expect(result.current.status).toBe("running");
   });
 
   it("중간에 성공이 있으면 실패 횟수를 처음부터 센다", async () => {
@@ -529,8 +629,10 @@ describe("useFaceRecognition 프레임 전송", () => {
     const gateway = makeGateway({ sendFrame: send });
     const { result } = setup(gateway);
 
-    await tick(ERROR_BACKOFF_MS * MAX_CONSECUTIVE_FAILURES * 2);
+    const batch = ERROR_BACKOFF_MS * (MAX_CONSECUTIVE_FAILURES - 1);
+    await tick(batch * 2 + FRAME_INTERVAL_MS - ERROR_BACKOFF_MS);
 
+    expect(send).toHaveBeenCalledTimes(MAX_CONSECUTIVE_FAILURES * 2 - 1);
     expect(result.current.status).toBe("running");
   });
 

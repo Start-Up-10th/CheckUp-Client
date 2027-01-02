@@ -29,7 +29,7 @@ import { RateLimitedError } from "@/lib/rate-limit";
 export const FRAME_INTERVAL_MS = 250;
 /** 그 밖의 실패 뒤 다시 보내기까지 기다리는 시간. */
 export const ERROR_BACKOFF_MS = 2000;
-/** 연속 실패가 이만큼 쌓이면 오류 상태로 알린다. */
+/** 연속 실패가 이만큼 쌓이면 오류 상태로 알린다. 5xx·네트워크 오류는 그 뒤에도 계속 보내고, 4xx는 멈춘다(DEC-119). */
 export const MAX_CONSECUTIVE_FAILURES = 5;
 
 /** 서버가 프레임 요청에서 세션이 없거나 종료됐다고 알리는 오류 코드. */
@@ -51,6 +51,11 @@ function describeError(error: unknown): string {
     return `${error.status} ${error.code ?? "코드 없음"}`;
   if (error instanceof Error) return error.message;
   return String(error);
+}
+
+/** 다시 보내도 같은 결과인 4xx다. 그 밖(5xx·네트워크 오류)은 서버가 잠깐 끊긴 것으로 본다. */
+function isRejected(error: unknown): boolean {
+  return error instanceof FaceApiError && error.status < 500;
 }
 
 type Options = {
@@ -151,21 +156,48 @@ export function useFaceRecognition({
       setStatus("error");
     }
 
-    async function run() {
-      try {
-        const id = await gateway.createSession(purpose, floor, direction);
-        if (cancelled) {
-          gateway.closeSession(id);
-          return;
+    // 서버가 잠깐 끊긴 것(5xx·네트워크 오류)과 429는 만들어질 때까지 간격을 두고 다시 시도한다. null이면 중단했거나 화면을 떠난 것이다.
+    async function openSession() {
+      let retried = false;
+      while (!cancelled) {
+        try {
+          const id = await gateway.createSession(purpose, floor, direction);
+          if (cancelled) {
+            gateway.closeSession(id);
+            break;
+          }
+          setRateLimited(false);
+          setStatus("running");
+          return id;
+        } catch (error) {
+          const limited = error instanceof RateLimitedError;
+          if (
+            cancelled ||
+            error instanceof AdminUnauthorizedError ||
+            isRejected(error)
+          ) {
+            fail(error);
+            break;
+          }
+          // 끊긴 동안의 기록이 앞선 오류를 밀어내지 않게 처음 한 번만 남긴다.
+          if (!retried) {
+            log(`세션 생성 실패, 다시 시도함: ${describeError(error)}`);
+          }
+          retried = true;
+          setRateLimited(limited);
+          setStatus(limited ? "starting" : "error");
+          await sleep(limited ? error.retryAfterMs : ERROR_BACKOFF_MS);
         }
-        sessionId = id;
-      } catch (error) {
-        fail(error);
-        return;
       }
-      setStatus("running");
+      return null;
+    }
+
+    async function run() {
+      sessionId = await openSession();
 
       let failures = 0;
+      // 서버 오류 없이 세션만 거듭 사라진 횟수.
+      let gone = 0;
       let slow = false;
       while (!cancelled && sessionId) {
         const video = videoRef.current;
@@ -182,6 +214,8 @@ export function useFaceRecognition({
             );
             if (cancelled) break;
             failures = 0;
+            gone = 0;
+            setStatus("running");
             const elapsed = Date.now() - sentAt;
             if (elapsed >= SLOW_RESPONSE_MS && !slow) {
               log(`느린 응답: ${elapsed}ms`);
@@ -206,31 +240,16 @@ export function useFaceRecognition({
               error.code === SESSION_GONE_CODE
             ) {
               // 세션이 서버에서 사라졌다(유휴 정리 등). 새 세션을 만들어 이어 가되, 계속 사라지면 무한히 만들지
-              // 않도록 실패로 세고 간격을 둔다. 라우트가 없는 404 등 다른 404는 이 경우가 아니다.
-              failures += 1;
+              // 않도록 따로 세고 간격을 둔다. 라우트가 없는 404 등 다른 404는 이 경우가 아니다.
+              gone += 1;
               log(
-                `세션 사라짐(${SESSION_GONE_CODE}), 새 세션을 만듦 (연속 ${failures}회)`,
+                `세션 사라짐(${SESSION_GONE_CODE}), 새 세션을 만듦 (연속 ${gone}회)`,
               );
-              if (failures >= MAX_CONSECUTIVE_FAILURES) {
+              if (gone >= MAX_CONSECUTIVE_FAILURES) {
                 fail(error);
                 return;
               }
-              let recreated: string;
-              try {
-                recreated = await gateway.createSession(
-                  purpose,
-                  floor,
-                  direction,
-                );
-              } catch (recreateError) {
-                fail(recreateError);
-                return;
-              }
-              if (cancelled) {
-                gateway.closeSession(recreated);
-                return;
-              }
-              sessionId = recreated;
+              sessionId = await openSession();
               // 새 세션은 얼굴 트랙도 새로 시작하므로 이전 세션의 트랙 기록은 버린다.
               state = { ...state, tracks: {} };
               await sleep(intervalMs);
@@ -243,12 +262,19 @@ export function useFaceRecognition({
               log(`429 요청이 너무 많음, ${delay}ms 뒤 다시 보냄`);
             } else {
               failures += 1;
-              log(
-                `프레임 실패: ${describeError(error)} (${Date.now() - sentAt}ms, 연속 ${failures}회)`,
-              );
+              // 오래 끊겨도 앞선 오류가 밀려나지 않게 한도까지만 남긴다.
+              if (failures <= MAX_CONSECUTIVE_FAILURES) {
+                log(
+                  `프레임 실패: ${describeError(error)} (${Date.now() - sentAt}ms, 연속 ${failures}회)`,
+                );
+              }
+              if (!isRejected(error)) gone = 0;
               if (failures >= MAX_CONSECUTIVE_FAILURES) {
-                fail(error);
-                return;
+                if (isRejected(error)) {
+                  fail(error);
+                  return;
+                }
+                setStatus("error");
               }
               delay = ERROR_BACKOFF_MS;
             }
