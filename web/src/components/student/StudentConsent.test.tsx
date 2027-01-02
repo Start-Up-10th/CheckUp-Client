@@ -2,7 +2,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StudentConsent } from "./StudentConsent";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
+
+let status = "ready";
+vi.mock("@/lib/student/current-student", () => ({
+  useFetchCurrentStudent: () => ({ status }),
+}));
 
 function mockFetch(status: number) {
   const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status }));
@@ -17,10 +23,36 @@ function agreeAll() {
 
 afterEach(() => {
   push.mockReset();
+  replace.mockReset();
+  status = "ready";
   vi.unstubAllGlobals();
 });
 
 describe("StudentConsent", () => {
+  it("로그인하지 않았으면 동의 화면 없이 로그인으로 보낸다", () => {
+    status = "unauthenticated";
+    render(<StudentConsent />);
+
+    expect(replace).toHaveBeenCalledWith("/login");
+    expect(screen.queryByText("전체 동의")).not.toBeInTheDocument();
+  });
+
+  it("로그인 확인 중에는 동의 화면을 그리지 않고 이동하지 않는다", () => {
+    status = "loading";
+    render(<StudentConsent />);
+
+    expect(screen.queryByText("전체 동의")).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("로그인 확인에 실패하면 동의 화면을 보여 준다", () => {
+    status = "error";
+    render(<StudentConsent />);
+
+    expect(screen.getByText("전체 동의")).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("필수 두 항목을 켜기 전에는 버튼이 꺼져 있다", () => {
     render(<StudentConsent />);
 

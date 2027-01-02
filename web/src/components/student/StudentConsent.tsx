@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ToastLayer } from "@/components/admin/Toast";
 import {
   ConsentLoginRequiredError,
   ConsentNotStudentError,
   submitConsent,
 } from "@/lib/student/consent-api";
+import { useFetchCurrentStudent } from "@/lib/student/current-student";
 import { ConsentAllRow } from "./ConsentAllRow";
 import { ConsentItem } from "./ConsentItem";
 import { PrimaryButton } from "./PrimaryButton";
@@ -63,7 +64,7 @@ const ERROR_MESSAGES: Record<ConsentError, string> = {
  * 노트북(md 이상, Figma 사용자-노트북 605:52)은 가운데 520px 덩어리 안에 버튼까지 넣는다.
  * 처음에는 모두 꺼진 상태로 시작한다(사용자 결정 — Figma의 필수 2개 선택은 예시 상태).
  * `동의하고 계속하기`를 누르면 서버에 동의를 저장하고(`POST /api/v1/consent`) 얼굴 등록(/face)으로 간다.
- * 로그인이 안 돼 있으면(401) 로그인 화면으로 보낸다. 저장이 실패하면 Figma에 저장 실패 문구가 없어
+ * 로그인이 안 돼 있으면 들어올 때(REQ-AUTH-003), 또는 저장할 때(401) 로그인 화면으로 보낸다. 저장이 실패하면 Figma에 저장 실패 문구가 없어
  * 학생 홈 서버 오류와 같은 `서버와 연결이 원활하지 않습니다.`를 같은 자리(핸드폰 아래, 노트북 오른쪽 위)에
  * 보여 주고, 다시 누를 수 있게 한다. 저장하는 동안에는 버튼을 막아 두 번 보내지 않는다.
  * 학생이 아닌 계정(403, 교사 등)은 다시 눌러도 결과가 같으므로 `학생 계정만 이용할 수 있어요.`를 보여 주고
@@ -76,6 +77,7 @@ export function StudentConsent({
   flow?: FaceFlow;
 }) {
   const router = useRouter();
+  const { status } = useFetchCurrentStudent();
   const [checked, setChecked] = useState<Record<ConsentKey, boolean>>({
     privacy: false,
     face: false,
@@ -88,6 +90,10 @@ export function StudentConsent({
   const canContinue = CONSENT_ITEMS.every(
     (item) => !item.required || checked[item.key],
   );
+
+  useEffect(() => {
+    if (status === "unauthenticated") router.replace("/login");
+  }, [status, router]);
 
   const toggleAll = () => {
     const next = !allChecked;
@@ -120,6 +126,16 @@ export function StudentConsent({
         setError(reason instanceof RateLimitedError ? "rateLimited" : "server");
       });
   };
+
+  // 로그인하지 않은 사람에게 동의 화면이 잠깐 비치지 않게 확인 전에는 배경만 그린다.
+  if (status === "loading" || status === "unauthenticated") {
+    return (
+      <main
+        aria-busy="true"
+        className="min-h-dvh bg-[#f5f5f7] dark:bg-admin-bg md:bg-admin-bg"
+      />
+    );
+  }
 
   return (
     <main className="flex min-h-dvh flex-col bg-[#f5f5f7] dark:bg-admin-bg px-[18px] pb-7 pt-[43px] md:items-center md:justify-center md:bg-admin-bg md:p-0">
