@@ -7,6 +7,10 @@ import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { RATE_LIMIT_MESSAGE, RateLimitedError } from "@/lib/rate-limit";
 import { VolunteerApiError } from "@/lib/admin/volunteer-api";
 
+/** 서버는 횟수 변화가 없으면 사유를 저장하지 않는다. */
+export const REASON_NOT_SAVED_MESSAGE =
+  "봉사 횟수가 그대로면 사유는 저장되지 않습니다.";
+
 /** 서버가 막은 이유별 안내(Figma 07 state messages, 봉사 없음·완료는 하네스 REQ-COM-006 문구). */
 const REFUSAL_MESSAGE: Record<string, string> = {
   ALREADY_ON_DUTY: "이미 당일 봉사자로 지정된 학생입니다.",

@@ -21,6 +21,7 @@ import {
 import {
   failureToast,
   listFailureToast,
+  REASON_NOT_SAVED_MESSAGE,
   SAVING_MESSAGE,
   useSingleFlight,
 } from "@/lib/admin/volunteer-action";
@@ -128,6 +129,11 @@ export function AdminVolunteerRoster() {
     const consecutiveChanged =
       (dialogValue.consecutiveCount ?? 0) !== (selected.consecutiveCount ?? 0);
     if (!countChanged && !consecutiveChanged) {
+      // 적은 사유가 있으면 창을 닫지 않아 지워지지 않게 한다.
+      if (dialogValue.reason) {
+        showToast({ variant: "neutral", message: REASON_NOT_SAVED_MESSAGE });
+        return;
+      }
       setSelected(null);
       return;
     }

@@ -109,7 +109,7 @@ export function toRosterStudent(body: VolunteerApiResponse): RosterStudent {
 }
 
 /** 서버가 받는 사유의 최대 길이(`VolunteerAdjustRequest.reason`). */
-const MAX_REASON_LENGTH = 100;
+export const MAX_REASON_LENGTH = 100;
 
 /** 서버 봉사 횟수 조정 이력 한 건(`VolunteerAdjustmentResponse`). */
 type VolunteerAdjustmentApiResponse = {

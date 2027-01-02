@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { CountStepper } from "@/components/admin/student-management/CountStepper";
+import { MAX_REASON_LENGTH } from "@/lib/admin/volunteer-api";
 import { roomLabel } from "@/lib/admin/volunteer-roster";
 import type { RosterStudent } from "@/lib/admin/volunteer-types";
 import { useModalDialog } from "@/lib/admin/use-modal-dialog";
@@ -112,6 +113,7 @@ export function StudentDetailDialog({
           <textarea
             id={reasonId}
             value={reason}
+            maxLength={MAX_REASON_LENGTH}
             onChange={(event) => setReason(event.target.value)}
             placeholder="사유를 입력해 주세요"
             className="h-[72px] w-full resize-none rounded-xl border border-admin-border bg-admin-rowSurface px-3.5 py-3 text-[13px] leading-4 text-admin-text placeholder:text-admin-textMuted [@media(pointer:coarse)]:text-base [@media(pointer:coarse)]:leading-5 transition-colors focus:border-admin-textMuted focus:bg-admin-surface focus:outline-none motion-reduce:transition-none md:h-[76px] xl:h-20 xl:text-sm xl:leading-[17px]"

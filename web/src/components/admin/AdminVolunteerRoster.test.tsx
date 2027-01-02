@@ -437,6 +437,27 @@ describe("AdminVolunteerRoster", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("횟수를 바꾸지 않고 사유만 적으면 창을 닫지 않고 안내한다", async () => {
+      const saveCount = vi.fn();
+      render(<AdminVolunteerRoster />, { saveCount });
+
+      fireEvent.click(screen.getByRole("button", { name: "김도현 학생 상세" }));
+      fireEvent.change(screen.getByLabelText("사유"), {
+        target: { value: "특별 감면" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+      expect(
+        await screen.findByText(
+          "봉사 횟수가 그대로면 사유는 저장되지 않습니다.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("dialog", { name: "김도현" }),
+      ).toBeInTheDocument();
+      expect(saveCount).not.toHaveBeenCalled();
+    });
+
     it("바꾼 칸만 넘기고 바꾸지 않은 연속 봉사 횟수는 넘기지 않는다", async () => {
       const saveCount = vi
         .fn()
