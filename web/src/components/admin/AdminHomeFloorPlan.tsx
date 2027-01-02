@@ -13,7 +13,7 @@ import { DutyCalendar } from "@/components/admin/DutyCalendar";
 import { RoomDetailDialog } from "@/components/admin/RoomDetailDialog";
 import { ToastLayer, useToast } from "@/components/admin/Toast";
 import { RoomAttendanceEditDialog } from "@/components/admin/RoomAttendanceEditDialog";
-import { operatingDayKey } from "@/lib/admin/operating-day";
+import { operatingDayKey, serverNow } from "@/lib/admin/operating-day";
 import { redirectToAdminLogin } from "@/lib/admin/admin-session";
 import {
   countOuting,
@@ -99,7 +99,7 @@ export function AdminHomeFloorPlan() {
   // 층마다 마지막으로 받은 현황. 이미 본 층은 바로 보여 주고 뒤에서 다시 받아 갱신한다. 호실 저장 결과는 여기에 바로 반영한다.
   const [byFloor, setByFloor] = useState<Partial<Record<string, Room[]>>>({});
   // 보는 날 `YYYY-MM-DD`. 처음에는 오늘 운영일이고, 지난 날짜는 조회만 한다(수정은 오늘만).
-  const todayKey = operatingDayKey(new Date());
+  const todayKey = operatingDayKey(serverNow());
   // 고른 지난 날짜. 없으면 오늘 운영일을 따라가, 화면을 연 채 08:00을 넘기면 새 운영일로 바뀐다.
   const [picked, setPicked] = useState<string | null>(null);
   const date = picked ?? todayKey;
@@ -279,7 +279,7 @@ export function AdminHomeFloorPlan() {
     const openedOn = dialogDate;
     function check() {
       // 저장 중에는 저장 쪽에서 처리하게 둔다. 안내가 겹치지 않는다.
-      if (!savingRooms.has(number) && operatingDayKey(new Date()) !== openedOn)
+      if (!savingRooms.has(number) && operatingDayKey(serverNow()) !== openedOn)
         expireDialog();
     }
     const timer = setInterval(check, 1_000);
@@ -378,7 +378,7 @@ export function AdminHomeFloorPlan() {
     // 저장하는 사이 날짜가 바뀌어도 저장을 시작한 날·층의 캐시에만 반영한다.
     const savedKey = displayFloor && cacheKey(displayDate, displayFloor);
     const openedDate = dialogRoom.date;
-    const dayChanged = () => operatingDayKey(new Date()) !== openedDate;
+    const dayChanged = () => operatingDayKey(serverNow()) !== openedDate;
     if (dayChanged()) {
       expireDialog();
       return;
@@ -396,7 +396,7 @@ export function AdminHomeFloorPlan() {
       if (changes.length > 0)
         await gateway.save(roomNumber, changes, openedDate);
       if (outingChanges.length > 0) {
-        // 외출 저장 API는 `date`를 받지 않아 보내기 직전에 한 번 더 확인한다.
+        // 서버가 아직 외출 저장의 `date`를 확인하지 않아(CheckUp-server#280) 보내기 직전에 한 번 더 확인한다.
         if (dayChanged()) {
           const closed = openDialog.current !== dialogRoom;
           closeSavedDialog();
@@ -410,7 +410,7 @@ export function AdminHomeFloorPlan() {
           notifyIfLeft();
           return;
         }
-        await gateway.saveOuting(roomNumber, outingChanges);
+        await gateway.saveOuting(roomNumber, outingChanges, openedDate);
       }
     } catch (error) {
       if (error instanceof AdminUnauthorizedError) {

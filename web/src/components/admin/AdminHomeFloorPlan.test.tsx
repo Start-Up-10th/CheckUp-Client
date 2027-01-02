@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { syncServerClock } from "@/lib/admin/operating-day";
 import type { Room } from "@/lib/admin/floor-types";
 import { RoomApiError } from "@/lib/admin/room-api";
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
@@ -855,7 +856,10 @@ describe("AdminHomeFloorPlan 외출 (#413)", () => {
 });
 
 describe("AdminHomeFloorPlan 08:00 경계 (#418)", () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    syncServerClock(new Date().toUTCString());
+  });
 
   // 2026-10-30 07:59 KST(10-29 운영일)와 08:01 KST
   const BEFORE = new Date("2026-10-29T22:59:00Z");
@@ -896,6 +900,23 @@ describe("AdminHomeFloorPlan 08:00 경계 (#418)", () => {
   it("저장 요청에 창을 연 운영일을 보낸다", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(BEFORE);
+    const gateway = createMockRoomGateway();
+    const save = vi.spyOn(gateway, "save");
+    const saveOuting = vi.spyOn(gateway, "saveOuting");
+    await openEdit(gateway);
+    fireEvent.click(screen.getAllByRole("button", { name: "외출" })[1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    await screen.findByText("출석 상태를 저장했습니다.");
+    expect(save.mock.calls[0][2]).toBe("2026-10-29");
+    expect(saveOuting.mock.calls[0][2]).toBe("2026-10-29");
+  });
+
+  it("기기 시계가 빨라도 서버의 운영일로 저장한다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AFTER);
+    syncServerClock(BEFORE.toUTCString());
     const gateway = createMockRoomGateway();
     const save = vi.spyOn(gateway, "save");
     await openEdit(gateway);

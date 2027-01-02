@@ -1,5 +1,6 @@
 import { AdminUnauthorizedError } from "@/lib/admin/qr-api";
 import { throwIfRateLimited } from "@/lib/rate-limit";
+import { syncServerClock } from "@/lib/admin/operating-day";
 import { withAllRooms } from "@/lib/admin/floor-rooms";
 import {
   countOuting,
@@ -63,6 +64,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     ...init,
     credentials: "include",
   });
+  syncServerClock(res.headers.get("date"));
   if (res.status === 401) throw new AdminUnauthorizedError();
   throwIfRateLimited(res);
   if (!res.ok) {
@@ -183,15 +185,17 @@ export async function fetchFloorPlan(
 /**
  * `PUT /api/v1/room/{호실}/outing`(#413): 출석 학생의 외출·복귀를 저장한다(성공 204). 출석 상태가 아닌 학생은 서버가 바꾸지
  * 않는다. 호실 학생이 아니면 400 STUDENT_NOT_IN_ROOM으로 아무것도 저장하지 않는다. 50명을 넘으면 나눠 보낸다.
+ * `date` 확인은 CheckUp-server#280 반영 뒤부터다. 그 전 서버는 값을 무시한다.
  */
 export async function saveRoomOuting(
   roomNumber: string,
   changes: Array<{ studentId: string; outing: boolean }>,
+  date: string,
 ): Promise<void> {
   for (let start = 0; start < changes.length; start += MAX_STUDENTS_PER_SAVE) {
     const chunk = changes.slice(start, start + MAX_STUDENTS_PER_SAVE);
     await request(
-      `/${encodeURIComponent(roomNumber)}/outing?purpose=DORMITORY`,
+      `/${encodeURIComponent(roomNumber)}/outing?purpose=DORMITORY&date=${date}`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

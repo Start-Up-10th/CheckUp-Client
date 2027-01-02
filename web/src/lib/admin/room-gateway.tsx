@@ -28,6 +28,7 @@ export type RoomGateway = {
   saveOuting: (
     roomNumber: string,
     changes: Array<{ studentId: string; outing: boolean }>,
+    date: string,
   ) => Promise<void>;
 };
 
